@@ -39,7 +39,9 @@ Sistema Renseg/
 ├── css/
 │   └── styles.css              # Estilos compartidos (paleta USGP)
 ├── js/
-│   └── shell.js                # Plantilla compartida: menú, topbar, datos, lógica
+│   ├── shell.js                # Plantilla compartida: menú, topbar, datos, lógica
+│   ├── config.js               # URL y anon key de Supabase (públicas)
+│   └── auth.js                 # Sesión y login por cédula (RPC)
 ├── assets/
 │   ├── img/
 │   │   ├── logo-emprendimiento.jpg
@@ -48,7 +50,8 @@ Sistema Renseg/
 │   └── docs/
 │       └── Analisis-Funcional-RENSeG.docx
 ├── sql/
-│   └── supabase_setup.sql      # Script de base de datos para Supabase
+│   ├── supabase_setup.sql      # Tablas, vista, funciones y datos iniciales
+│   └── supabase_login.sql      # Funciones login_usuario y cambiar_clave
 ├── README.md
 └── .gitignore
 ```
@@ -122,6 +125,17 @@ El archivo `sql/supabase_setup.sql` crea:
 - 6 carreras iniciales y el usuario Administrador
 
 Para aplicarlo: **Supabase → SQL Editor → pegar el script → Run without RLS**.
+
+### Conectar el frontend
+
+1. Ejecuta `sql/supabase_setup.sql` (tablas, vista y datos iniciales).
+2. Ejecuta `sql/supabase_login.sql` (funciones `login_usuario` y `cambiar_clave`).
+3. En `js/config.js` coloca la **Project URL** y la **anon key**
+   (Project Settings → API). Ambas son públicas por diseño.
+4. Abre `index.html` y entra con tu cédula y contraseña.
+
+El login llama a la función `login_usuario`, que compara la contraseña contra el
+hash dentro de PostgreSQL. El navegador **nunca** recibe `password_hash`.
 
 ### ⚠️ Seguridad antes de publicar
 

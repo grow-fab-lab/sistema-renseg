@@ -44,9 +44,16 @@ const PROGRAMAS = [
   { id: 5, nombre: 'Maestría en Salud Pública',   inicio: '2025-09-10', duracion: '18 meses', participantes: 31, culminacion: '2027-03-10', coordinador: 'Ana Belén Vera' },
 ];
 
+const SESSION = (function () {
+  try { return JSON.parse(localStorage.getItem('renseg_session')); } catch (e) { return null; }
+})();
+
 const state = {
-  role: localStorage.getItem('renseg_role') || 'administrador',
-  user: { nombre: 'Rafael Salazar', ci: '1312345678' },
+  role: (SESSION && SESSION.rol) || localStorage.getItem('renseg_role') || 'administrador',
+  user: SESSION
+    ? { nombre: ((SESSION.nombres || '') + ' ' + (SESSION.apellidos || '')).trim(), ci: String(SESSION.ci || '').trim() }
+    : { nombre: 'Rafael Salazar', ci: '1312345678' },
+  session: SESSION,
 };
 
 /* ---------- helpers ---------- */
@@ -82,6 +89,7 @@ function setRole(r) {
 
 function logout() {
   localStorage.removeItem('renseg_role');
+  localStorage.removeItem('renseg_session');
   window.location.href = 'index.html';
 }
 
@@ -92,6 +100,14 @@ function renderShell(activeRoute) {
   const sidebar = document.getElementById('sidebar');
 
   if (topbar) {
+    const roleSwitcher = state.session ? '' : `
+        <label class="btn-ghost" style="cursor:default;gap:6px;">
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Vista demo</span>
+          <select id="roleSelect" style="border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--usgp-ink);cursor:pointer;outline:0;">
+            ${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === state.role ? 'selected' : ''}>${v.label}</option>`).join('')}
+          </select>
+        </label>`;
+
     topbar.innerHTML = `
       <div class="topbar__brand">
         <button class="hamburger" id="hamburger" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
@@ -101,13 +117,7 @@ function renderShell(activeRoute) {
           <span>Registro y Seguimiento de Posgrados</span>
         </div>
       </div>
-      <div class="topbar__right">
-        <label class="btn-ghost" style="cursor:default;gap:6px;">
-          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Vista demo</span>
-          <select id="roleSelect" style="border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--usgp-ink);cursor:pointer;outline:0;">
-            ${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === state.role ? 'selected' : ''}>${v.label}</option>`).join('')}
-          </select>
-        </label>
+      <div class="topbar__right">${roleSwitcher}
         <div class="topbar__user">
           <div class="topbar__avatar">${iniciales(state.user.nombre)}</div>
           <div class="topbar__usermeta">

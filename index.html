@@ -334,6 +334,14 @@
       color: #334A66;
     }
 
+    .message--success {
+      background: #EEF8F1;
+      border: 1px solid #C9E6D2;
+      color: #1F6B3A;
+    }
+
+    [hidden] { display: none !important; }
+
     /* ---------- Botón ---------- */
     .btn {
       position: relative;
@@ -623,6 +631,59 @@
           </button>
         </form>
 
+        <!-- Cambio obligatorio de contraseña (primer ingreso) -->
+        <form class="form" id="changeForm" hidden novalidate>
+          <div class="field">
+            <label for="newPassword">Nueva contraseña</label>
+            <div class="control">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.5"></rect>
+                <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path>
+                <path d="M12 14.5v2.5"></path>
+              </svg>
+              <input
+                id="newPassword"
+                name="newPassword"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Mínimo 8 caracteres"
+                required>
+            </div>
+            <p class="hint">No puede ser la clave por defecto.</p>
+          </div>
+
+          <div class="field">
+            <label for="confirmPassword">Confirmar contraseña</label>
+            <div class="control">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4.5" y="10.5" width="15" height="10" rx="2.5"></rect>
+                <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"></path>
+                <path d="M9 15.5h6"></path>
+              </svg>
+              <input
+                id="confirmPassword"
+                name="confirmPassword"
+                type="password"
+                autocomplete="new-password"
+                placeholder="Repite la nueva contraseña"
+                required>
+            </div>
+          </div>
+
+          <div class="message" id="changeMessage" role="alert" aria-live="polite">
+            <span id="changeMessageText"></span>
+          </div>
+
+          <button class="btn" id="changeBtn" type="submit">
+            <span class="spinner" aria-hidden="true"></span>
+            <span id="changeLabel">Guardar contraseña</span>
+            <svg class="btn__arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14"></path>
+              <path d="m13 6 6 6-6 6"></path>
+            </svg>
+          </button>
+        </form>
+
         <p class="support">
           Si olvidaste tu contraseña, solicita el restablecimiento al Administrador RENSeG.
         </p>
@@ -639,6 +700,9 @@
     </footer>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/config.js"></script>
+  <script src="js/auth.js"></script>
   <script>
     (function () {
       const form = document.getElementById('loginForm');
@@ -683,8 +747,39 @@
         messageText.textContent = '';
       }
 
-      /* Validación de la pantalla (la autenticación se conectará al backend) */
-      form.addEventListener('submit', function (event) {
+      /* ---------- Cambio obligatorio de contraseña ---------- */
+      const changeForm = document.getElementById('changeForm');
+      const newPassword = document.getElementById('newPassword');
+      const confirmPassword = document.getElementById('confirmPassword');
+      const changeMessage = document.getElementById('changeMessage');
+      const changeMessageText = document.getElementById('changeMessageText');
+      const changeBtn = document.getElementById('changeBtn');
+      const changeLabel = document.getElementById('changeLabel');
+      const cardTitle = document.getElementById('loginTitle');
+      const cardHint = document.querySelector('.card__hint');
+
+      let usuarioPendiente = null;
+      let claveActual = '';
+
+      function showChangeMessage(text, type) {
+        changeMessageText.textContent = text;
+        changeMessage.className = 'message show message--' + (type || 'error');
+      }
+
+      function setLoginBusy(busy, label) {
+        submitBtn.disabled = busy;
+        submitBtn.classList.toggle('loading', busy);
+        submitLabel.textContent = label || 'Ingresar al sistema';
+      }
+
+      function setChangeBusy(busy, label) {
+        changeBtn.disabled = busy;
+        changeBtn.classList.toggle('loading', busy);
+        changeLabel.textContent = label || 'Guardar contraseña';
+      }
+
+      /* ---------- Entrar al sistema ---------- */
+      form.addEventListener('submit', async function (event) {
         event.preventDefault();
 
         const ci = cedula.value.trim();
@@ -702,18 +797,92 @@
           return;
         }
 
-        clearMessage();
-        submitBtn.disabled = true;
-        submitBtn.classList.add('loading');
-        submitLabel.textContent = 'Verificando…';
+        if (typeof Auth === 'undefined' || !Auth.db) {
+          showMessage('No se pudo cargar la conexión con el servidor. Recarga la página.', 'error');
+          return;
+        }
 
-        window.setTimeout(function () {
-          submitBtn.disabled = false;
-          submitBtn.classList.remove('loading');
-          submitLabel.textContent = 'Ingresar al sistema';
-          // Vista previa: acceso demo al panel (la autenticación se conectará al backend)
+        clearMessage();
+        setLoginBusy(true, 'Verificando…');
+
+        try {
+          const user = await Auth.login(ci, pass);
+
+          if (!user) {
+            setLoginBusy(false);
+            password.value = '';
+            password.focus();
+            showMessage('Cédula o contraseña incorrecta. Verifica tus datos.', 'error');
+            return;
+          }
+
+          if (user.primer_ingreso) {
+            usuarioPendiente = user;
+            claveActual = pass;
+            setLoginBusy(false);
+            form.hidden = true;
+            changeForm.hidden = false;
+            cardTitle.textContent = 'Cambia tu contraseña';
+            cardHint.textContent = 'Tu cuenta se creó con la clave por defecto. Define una nueva para continuar.';
+            newPassword.focus();
+            return;
+          }
+
+          submitLabel.textContent = 'Acceso concedido';
           window.location.href = 'dashboard.html';
-        }, 900);
+        } catch (err) {
+          console.error(err);
+          setLoginBusy(false);
+          showMessage('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.', 'error');
+        }
+      });
+
+      /* ---------- Guardar nueva contraseña ---------- */
+      changeForm.addEventListener('submit', async function (event) {
+        event.preventDefault();
+
+        const nueva = newPassword.value;
+        const confirma = confirmPassword.value;
+
+        if (nueva.length < 8) {
+          showChangeMessage('La nueva contraseña debe tener al menos 8 caracteres.', 'error');
+          newPassword.focus();
+          return;
+        }
+
+        if (nueva === '12345678') {
+          showChangeMessage('No puedes volver a usar la contraseña por defecto.', 'error');
+          newPassword.focus();
+          return;
+        }
+
+        if (nueva !== confirma) {
+          showChangeMessage('Las dos contraseñas no coinciden.', 'error');
+          confirmPassword.focus();
+          return;
+        }
+
+        setChangeBusy(true, 'Guardando…');
+
+        try {
+          await Auth.cambiarClave(usuarioPendiente.ci, claveActual, nueva);
+          const actualizado = Object.assign({}, usuarioPendiente, { primer_ingreso: false });
+          Auth.save(actualizado);
+          showChangeMessage('Contraseña actualizada. Entrando al sistema…', 'success');
+          changeLabel.textContent = 'Listo';
+          window.setTimeout(function () {
+            window.location.href = 'dashboard.html';
+          }, 900);
+        } catch (err) {
+          console.error(err);
+          setChangeBusy(false);
+          const detalle = (err && err.message) ? err.message : '';
+          if (detalle.indexOf('contraseña actual') !== -1) {
+            showChangeMessage('La contraseña actual cambió. Vuelve a iniciar sesión.', 'error');
+          } else {
+            showChangeMessage(detalle || 'No se pudo cambiar la contraseña. Intenta de nuevo.', 'error');
+          }
+        }
       });
     })();
   </script>
