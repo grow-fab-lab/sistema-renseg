@@ -256,11 +256,7 @@ function fmtFecha(iso) {
 }
 
 function alertasActivas() {
-  return PROGRAMAS.filter(p => {
-    const fin = new Date(p.culminacion + 'T00:00:00');
-    const dias = diasEntre(HOY, fin);
-    return dias >= 0 && dias <= 31;
-  });
+  return POSGRADOS.filter(p => p.estado === 'alerta');
 }
 
 function setRole(r) {
@@ -359,6 +355,22 @@ async function initPage(route) {
   const content = document.getElementById('content');
   if (!content) return;
 
+  if (route === 'dashboard') {
+    content.innerHTML = renderDashboardCargando();
+    await cargarDatosPosgrados();
+    content.innerHTML = renderDashboard();
+    bindEvents(route);
+    return;
+  }
+
+  if (route === 'alertas') {
+    content.innerHTML = renderAlertasCargando();
+    await cargarDatosPosgrados();
+    content.innerHTML = renderAlertas();
+    bindEvents(route);
+    return;
+  }
+
   if (route === 'posgrados') {
     content.innerHTML = renderPosgradosCargando();
     await cargarDatosPosgrados();
@@ -388,40 +400,51 @@ async function initPage(route) {
 }
 
 /* ---------- vistas (devuelven HTML) ---------- */
+function renderDashboardCargando() {
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Hola, ${state.user.nombre.split(' ')[0]}</h1>
+        <p class="page-head__sub">Cargando resumen desde Supabase…</p>
+      </div>
+    </div>
+    <div class="card card__pad" style="padding:48px 24px;text-align:center;">
+      <div style="font-size:13.5px;color:var(--usgp-muted);">Un momento…</div>
+    </div>`;
+}
+
 function renderDashboard() {
-  const total = PROGRAMAS.length;
-  const alertas = alertasActivas().sort((a, b) => new Date(a.culminacion) - new Date(b.culminacion));
-  const participantes = PROGRAMAS.reduce((s, p) => s + p.participantes, 0);
-  const finalizados = PROGRAMAS.filter(p => diasEntre(HOY, new Date(p.culminacion + 'T00:00:00')) < 0).length;
+  const total = POSGRADOS.length;
+  const alertas = alertasActivas().slice().sort((a, b) => (a.dias_restantes || 0) - (b.dias_restantes || 0));
+  const participantes = POSGRADOS.reduce((s, p) => s + (p.participantes || 0), 0);
+  const finalizados = POSGRADOS.filter(p => p.estado === 'finalizado').length;
   const proximas = alertas.slice(0, 3);
 
   const alertasWidget = proximas.length
     ? proximas.map(p => {
-        const fin = new Date(p.culminacion + 'T00:00:00');
-        const dias = diasEntre(HOY, fin);
+        const dias = p.dias_restantes || 0;
         const chipClass = dias <= 15 ? 'chip--urgent' : 'chip--soon';
         return `
           <a href="alertas.html" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:10px;background:#FAFAF7;border:1px solid var(--usgp-line);text-decoration:none;transition:background .16s ease;">
             <div style="min-width:0;">
               <div style="font-size:13.5px;font-weight:700;color:#1E1E1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.nombre}</div>
-              <div style="font-size:11.5px;color:var(--usgp-muted);margin-top:2px;">${p.coordinador || '—'} · ${fmtFecha(p.culminacion)}</div>
+              <div style="font-size:11.5px;color:var(--usgp-muted);margin-top:2px;">${p.coordinador || '—'} · ${p.culminacion ? fmtFecha(p.culminacion) : '—'}</div>
             </div>
             <span class="alert-card__chip ${chipClass}" style="font-size:10px;flex:0 0 auto;">${dias} días</span>
           </a>`;
       }).join('')
     : `<div style="padding:24px 14px;text-align:center;color:var(--usgp-muted);font-size:13px;">No hay alertas vigentes. 🎉</div>`;
 
-  const recientes = PROGRAMAS.slice().sort((a, b) => new Date(b.inicio) - new Date(a.inicio)).slice(0, 5);
+  const recientes = POSGRADOS.slice().sort((a, b) => new Date(b.inicio || 0) - new Date(a.inicio || 0)).slice(0, 5);
   const recientesRows = recientes.map(p => {
-    const fin = new Date(p.culminacion + 'T00:00:00');
-    const dias = diasEntre(HOY, fin);
-    const estado = dias < 0 ? 'Finalizado' : (dias <= 31 ? 'En alerta' : 'Activo');
-    const chipClass = dias < 0 ? 'chip--ok' : (dias <= 15 ? 'chip--urgent' : (dias <= 31 ? 'chip--soon' : 'chip--ok'));
+    const estado = p.estado === 'alerta' ? 'En alerta' : (p.estado === 'finalizado' ? 'Finalizado' : 'Activo');
+    const dias = p.dias_restantes || 0;
+    const chipClass = p.estado === 'finalizado' ? 'chip--ok' : (dias <= 15 ? 'chip--urgent' : (p.estado === 'alerta' ? 'chip--soon' : 'chip--ok'));
     return `
       <tr>
         <td style="font-weight:600;">${p.nombre}</td>
         <td style="font-size:12.5px;color:var(--usgp-muted);">${p.coordinador || '—'}</td>
-        <td>${fmtFecha(p.culminacion)}</td>
+        <td>${p.culminacion ? fmtFecha(p.culminacion) : '—'}</td>
         <td style="text-align:center;font-weight:700;">${p.participantes}</td>
         <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estado}</span></td>
       </tr>`;
@@ -443,7 +466,7 @@ function renderDashboard() {
         <p class="page-head__sub">Resumen general del sistema RENSeG · ${ROLES[state.role].label}.</p>
       </div>
       <div class="page-head__actions">
-        <a class="btn" href="registrar.html">${icon('plus')} Registrar posgrado</a>
+        ${puedeRegistrarPosgrado() ? `<a class="btn" href="registrar.html">${icon('plus')} Registrar posgrado</a>` : ''}
       </div>
     </div>
 
@@ -510,23 +533,31 @@ function renderDashboard() {
               <th style="text-align:left;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Estado</th>
             </tr>
           </thead>
-          <tbody>${recientesRows}</tbody>
+          <tbody>${recientesRows || '<tr><td colspan="5" style="padding:24px;text-align:center;color:var(--usgp-muted);font-size:13px;">Aún no hay posgrados registrados.</td></tr>'}</tbody>
         </table>
       </div>
     </div>
   `;
 }
 
+function renderAlertasCargando() {
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Alertas RENSeG</h1>
+        <p class="page-head__sub">Cargando alertas desde Supabase…</p>
+      </div>
+    </div>
+    <div class="card card__pad" style="padding:48px 24px;text-align:center;">
+      <div style="font-size:13.5px;color:var(--usgp-muted);">Un momento…</div>
+    </div>`;
+}
 function renderAlertas() {
   const q = (window.__alertaQuery || '').toLowerCase().trim();
   const filtro = window.__alertaFiltro || 'todas';
   const orden = window.__alertaOrden || 'fecha';
 
-  let alertas = alertasActivas().map(p => {
-    const fin = new Date(p.culminacion + 'T00:00:00');
-    const dias = diasEntre(HOY, fin);
-    return { ...p, dias };
-  });
+  let alertas = alertasActivas().map(p => ({ ...p, dias: (p.dias_restantes != null ? p.dias_restantes : 0) }));
 
   // filtro
   if (filtro === 'urgente') alertas = alertas.filter(a => a.dias <= 15);
@@ -540,7 +571,7 @@ function renderAlertas() {
   else if (orden === 'participantes') alertas.sort((a, b) => b.participantes - a.participantes);
   else if (orden === 'nombre') alertas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
 
-  const urgentes = alertasActivas().filter(p => diasEntre(HOY, new Date(p.culminacion + 'T00:00:00')) <= 15).length;
+  const urgentes = alertasActivas().filter(p => (p.dias_restantes || 0) <= 15).length;
   const esteMes = alertasActivas().length;
 
   const cards = alertas.length
@@ -1894,10 +1925,10 @@ function bindEvents(route) {
     });
 
     function openDetalle(id) {
-      const p = PROGRAMAS.find(x => x.id === id);
+      const p = POSGRADOS.find(x => x.id === id);
       if (!p) return;
       const fin = new Date(p.culminacion + 'T00:00:00');
-      const dias = diasEntre(HOY, fin);
+      const dias = (p.dias_restantes != null ? p.dias_restantes : 0);
       const total = diasEntre(new Date(p.inicio + 'T00:00:00'), fin);
       const transcurrido = Math.max(0, total - dias);
       const pct = total > 0 ? Math.min(100, Math.round((transcurrido / total) * 100)) : 100;
