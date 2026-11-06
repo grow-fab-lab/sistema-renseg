@@ -4,7 +4,7 @@
 
 const ROLES = {
   administrador: { label: 'Administrador (Desarrollador)', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
-  jefe:          { label: 'Administrador (Jefe RENSeG)',   menu: ['posgrados', 'registrar', 'usuarios', 'perfil'] },
+  jefe:          { label: 'Administrador (Jefe RENSeG)',   menu: ['posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
   coordinador:   { label: 'Coordinador de posgrado',       menu: ['posgrados', 'registrar', 'perfil'] },
   asistente:     { label: 'Asistente RENSeG',              menu: ['alertas', 'perfil'] },
 };
@@ -188,10 +188,20 @@ async function cargarDatosPosgrados() {
   POSGRADOS_ESTADO = 'cargando';
   POSGRADOS_ERROR = '';
 
-  const [resP, resU, resC] = await Promise.all([
-    conexion.from('posgrados')
-      .select('id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera')
-      .order('inicio', { ascending: false }),
+  let selectCols = 'id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera,atendida,atendida_por,atendida_en';
+  let resP = await conexion.from('posgrados')
+    .select(selectCols)
+    .order('inicio', { ascending: false });
+
+  // Fallback si las columnas de "atendida" aún no existen en la BD
+  if (resP.error && /column .* does not exist|42703/i.test(String(resP.error.message || ''))) {
+    selectCols = 'id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera';
+    resP = await conexion.from('posgrados')
+      .select(selectCols)
+      .order('inicio', { ascending: false });
+  }
+
+  const [resU, resC] = await Promise.all([
     conexion.from('usuarios').select('ci,nombres,apellidos'),
     conexion.from('carreras').select('nombre').order('nombre', { ascending: true }),
   ]);
@@ -227,9 +237,20 @@ async function cargarDatosPosgrados() {
       participantes: p.participaciones,
       culminacion: p.culminacion,
       carrera: p.carrera || '',
+      atendida: p.atendida === true,
+      atendida_por: p.atendida_por ? String(p.atendida_por).trim() : '',
+      atendida_por_nombre: '',
+      atendida_en: p.atendida_en || '',
       dias_restantes: dias,
       estado: dias === null ? 'activo' : (dias < 0 ? 'finalizado' : (dias <= 31 ? 'alerta' : 'activo')),
     };
+  });
+
+  // Resolver nombres de quien atendió
+  const nombresPorCi = new Map();
+  (resU.data || []).forEach(u => nombresPorCi.set(String(u.ci).trim(), (u.nombres + ' ' + u.apellidos).trim()));
+  POSGRADOS.forEach(p => {
+    if (p.atendida_por) p.atendida_por_nombre = nombresPorCi.get(p.atendida_por) || p.atendida_por;
   });
 
   if (!resC.error) {
@@ -256,7 +277,7 @@ function fmtFecha(iso) {
 }
 
 function alertasActivas() {
-  return POSGRADOS.filter(p => p.estado === 'alerta');
+  return POSGRADOS.filter(p => p.estado === 'alerta' && !p.atendida);
 }
 
 function setRole(r) {
@@ -645,6 +666,10 @@ function renderAlertas() {
             </div>
             <div class="alert-card__bar"><span style="width:${pct}%"></span></div>
             <div class="alert-card__foot" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--usgp-ink);">
+                <input type="checkbox" data-atender="${p.id}" style="width:16px;height:16px;accent-color:var(--usgp-red);cursor:pointer;">
+                Atendida
+              </label>
               <span>El programa se encuentra a ${dias} día${dias === 1 ? '' : 's'} de su culminación.</span>
               <button class="btn btn--ghost" style="height:28px;padding:0 10px;font-size:11.5px;" data-detalle="${p.id}">Ver detalle</button>
             </div>
@@ -784,7 +809,7 @@ function renderPosgrados() {
       <td>${p.duracion}</td>
       <td>${p.culminacion ? fmtFecha(p.culminacion) : '—'}</td>
       <td style="text-align:center;font-weight:700;">${p.participantes}</td>
-      <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estadoLabel}</span></td>
+      <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estadoLabel}</span>${p.atendida ? `<div style="font-size:10.5px;color:#009B94;margin-top:3px;font-weight:600;">✓ Atendida${p.atendida_por_nombre ? ' por ' + p.atendida_por_nombre : ''}</div>` : ''}</td>
       <td style="text-align:right;white-space:nowrap;">
         ${botonEditar}
         ${puedeBorrar ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-posgrado="${p.id}" title="Solo el Administrador (Desarrollador) puede eliminar posgrados">Eliminar</button>` : ''}
@@ -1956,11 +1981,43 @@ function bindEvents(route) {
       });
     }
 
-    search?.addEventListener('input', () => {
-      window.__alertaQuery = search.value;
-      const content = document.getElementById('content');
-      if (content) content.innerHTML = renderAlertas();
-      bindEvents('alertas');
+    // Marcar alerta como atendida
+    document.querySelectorAll('[data-atender]').forEach(cb => {
+      cb.addEventListener('change', async () => {
+        if (!cb.checked) return;
+        const id = parseInt(cb.getAttribute('data-atender'), 10);
+        const p = POSGRADOS.find(x => x.id === id);
+        if (!p) return;
+
+        const conexion = db();
+        if (!conexion) { cb.checked = false; alert('No hay conexión con Supabase.'); return; }
+
+        cb.disabled = true;
+        const { error } = await conexion.from('posgrados').update({
+          atendida: true,
+          atendida_por: state.session ? String(state.session.ci).trim() : null,
+          atendida_en: new Date().toISOString(),
+        }).eq('id', id);
+
+        if (error) {
+          cb.disabled = false;
+          cb.checked = false;
+          if (/column .* does not exist|42703/i.test(String(error.message || ''))) {
+            alert('Falta ejecutar el SQL para agregar las columnas de "atendida" (ver sql/supabase_alertas_atendidas.sql).');
+          } else {
+            alert(traducirError(error));
+          }
+          return;
+        }
+
+        p.atendida = true;
+        p.atendida_por = state.session ? String(state.session.ci).trim() : '';
+        p.atendida_por_nombre = state.user ? state.user.nombre : '';
+        p.atendida_en = new Date().toISOString();
+        const content = document.getElementById('content');
+        if (content) content.innerHTML = renderAlertas();
+        bindEvents('alertas');
+      });
     });
 
     orden?.addEventListener('change', () => {
