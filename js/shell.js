@@ -194,7 +194,7 @@ async function cargarDatosPosgrados() {
     .order('inicio', { ascending: false });
 
   // Fallback si las columnas de "atendida" aún no existen en la BD
-  if (resP.error && /column .* does not exist|42703/i.test(String(resP.error.message || ''))) {
+  if (resP.error && /column .* does not exist|42703|schema cache|Could not find/i.test(String(resP.error.message || ''))) {
     selectCols = 'id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera';
     resP = await conexion.from('posgrados')
       .select(selectCols)
