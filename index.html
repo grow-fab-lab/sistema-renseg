@@ -831,9 +831,20 @@
           submitLabel.textContent = 'Acceso concedido';
           window.location.href = 'dashboard.html';
         } catch (err) {
-          console.error(err);
+          console.error('[RENSeG] login:', err);
           setLoginBusy(false);
-          showMessage('No se pudo conectar con el servidor. Revisa tu conexión e intenta de nuevo.', 'error');
+          const codigo = (err && err.code) ? String(err.code) : '';
+          const detalle = (err && err.message) ? String(err.message) : '';
+
+          if (codigo === 'PGRST202') {
+            showMessage('Falta la función de acceso en Supabase (ejecuta sql/supabase_login.sql).', 'error');
+          } else if (/crypt|gen_salt|hash_clave|verifica_clave/i.test(detalle)) {
+            showMessage('Error de base de datos: ' + detalle, 'error');
+          } else if (/fetch|network|load failed/i.test(detalle)) {
+            showMessage('No hay conexión con Supabase. Revisa tu internet e intenta de nuevo.', 'error');
+          } else {
+            showMessage('Error al iniciar sesión: ' + (detalle || codigo || 'intenta de nuevo.'), 'error');
+          }
         }
       });
 
