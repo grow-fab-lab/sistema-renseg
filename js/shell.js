@@ -666,13 +666,17 @@ function renderAlertas() {
             </div>
             <div class="alert-card__bar"><span style="width:${pct}%"></span></div>
             <div class="alert-card__foot" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--usgp-ink);">
-                <input type="checkbox" data-atender="${p.id}" style="width:16px;height:16px;accent-color:var(--usgp-red);cursor:pointer;">
-                Atendida
-              </label>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:var(--usgp-ink);">
+                  <input type="checkbox" data-check="${p.id}" style="width:16px;height:16px;accent-color:var(--usgp-red);cursor:pointer;">
+                  Atendida
+                </label>
+                <button class="btn btn--ghost" style="height:28px;padding:0 10px;font-size:11.5px;" data-guardar="${p.id}" disabled>Guardar</button>
+              </div>
               <span>El programa se encuentra a ${dias} día${dias === 1 ? '' : 's'} de su culminación.</span>
               <button class="btn btn--ghost" style="height:28px;padding:0 10px;font-size:11.5px;" data-detalle="${p.id}">Ver detalle</button>
             </div>
+            <div data-msg="${p.id}" style="display:none;margin-top:8px;font-size:12px;color:#8E1526;"></div>
           </article>`;
       }).join('')
     : `<div class="empty" style="grid-column:1/-1;">
@@ -1981,32 +1985,54 @@ function bindEvents(route) {
       });
     }
 
-    // Marcar alerta como atendida
-    document.querySelectorAll('[data-atender]').forEach(cb => {
-      cb.addEventListener('change', async () => {
-        if (!cb.checked) return;
-        const id = parseInt(cb.getAttribute('data-atender'), 10);
+    // Habilitar "Guardar" cuando se marca el check "Atendida"
+    document.querySelectorAll('[data-check]').forEach(cb => {
+      cb.addEventListener('change', () => {
+        const id = cb.getAttribute('data-check');
+        const btn = document.querySelector('[data-guardar="' + id + '"]');
+        if (btn) btn.disabled = !cb.checked;
+        const msg = document.querySelector('[data-msg="' + id + '"]');
+        if (msg) { msg.style.display = 'none'; msg.textContent = ''; }
+      });
+    });
+
+    // Guardar alerta atendida (con confirmacion)
+    document.querySelectorAll('[data-guardar]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = parseInt(btn.getAttribute('data-guardar'), 10);
+        const cb = document.querySelector('[data-check="' + id + '"]');
+        if (!cb || !cb.checked) return;
+
         const p = POSGRADOS.find(x => x.id === id);
         if (!p) return;
 
-        const conexion = db();
-        if (!conexion) { cb.checked = false; alert('No hay conexión con Supabase.'); return; }
+        const ok = window.confirm('Marcar esta alerta como atendida?\n\n' + p.nombre + '\n\nSe quitara de la lista de alertas.');
+        if (!ok) return;
 
-        cb.disabled = true;
+        const conexion = db();
+        const msg = document.querySelector('[data-msg="' + id + '"]');
+        if (!conexion) {
+          if (msg) { msg.textContent = 'No hay conexion con Supabase.'; msg.style.display = 'block'; }
+          return;
+        }
+
+        btn.disabled = true;
+        btn.textContent = 'Guardando...';
         const { error } = await conexion.from('posgrados').update({
           atendida: true,
           atendida_por: state.session ? String(state.session.ci).trim() : null,
           atendida_en: new Date().toISOString(),
         }).eq('id', id);
 
-          if (error) {
-          cb.disabled = false;
-          cb.checked = false;
-          const msg = String(error.message || '');
-          if (/column .* does not exist|42703|schema cache|Could not find/i.test(msg)) {
-            alert('Falta ejecutar el SQL para agregar las columnas de "atendida".\n\nAbre Supabase → SQL Editor y ejecuta el archivo sql/supabase_alertas_atendidas.sql, luego recarga la página.');
-          } else {
-            alert(traducirError(error));
+        if (error) {
+          btn.disabled = false;
+          btn.textContent = 'Guardar';
+          const m = String(error.message || '');
+          if (msg) {
+            msg.textContent = /column .* does not exist|42703|schema cache|Could not find/i.test(m)
+              ? 'Falta ejecutar el SQL (sql/supabase_alertas_atendidas.sql) en Supabase y recargar el esquema.'
+              : traducirError(error);
+            msg.style.display = 'block';
           }
           return;
         }
