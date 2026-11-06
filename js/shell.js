@@ -3,10 +3,10 @@
    ============================================================ */
 
 const ROLES = {
-  administrador: { label: 'Administrador', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
-  jefe:          { label: 'Jefe RENSeG',   menu: ['alertas', 'usuarios', 'perfil'] },
-  coordinador:   { label: 'Coordinador',    menu: ['posgrados', 'registrar', 'perfil'] },
-  asistente:     { label: 'Asistente RENSeG', menu: ['alertas', 'perfil'] },
+  administrador: { label: 'Administrador (Desarrollador)', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
+  jefe:          { label: 'Administrador (Jefe RENSeG)',   menu: ['posgrados', 'registrar', 'usuarios', 'perfil'] },
+  coordinador:   { label: 'Coordinador de posgrado',       menu: ['posgrados', 'registrar', 'perfil'] },
+  asistente:     { label: 'Asistente RENSeG',              menu: ['alertas', 'perfil'] },
 };
 
 const MENU = {
@@ -28,7 +28,7 @@ const ICONS = {
   logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M16 17l5-5-5-5"></path><path d="M21 12H9"></path>',
 };
 
-const HOME = { administrador: 'dashboard', jefe: 'alertas', coordinador: 'posgrados', asistente: 'alertas' };
+const HOME = { administrador: 'dashboard', jefe: 'posgrados', coordinador: 'posgrados', asistente: 'alertas' };
 const ROUTE_FILE = {
   dashboard: 'dashboard.html', alertas: 'alertas.html', posgrados: 'posgrados.html',
   registrar: 'registrar.html', usuarios: 'usuarios.html', perfil: 'perfil.html',
@@ -65,6 +65,7 @@ let USUARIOS_ERROR = '';
 /* Límites de perfiles por rol */
 const LIMITES_ROL = {
   administrador: 1,
+  jefe: 1,
   asistente: 3,
   coordinador: Infinity,
 };
@@ -145,9 +146,35 @@ let POSGRADOS = [];
 let POSGRADOS_ESTADO = 'listo'; // 'cargando' | 'listo' | 'error'
 let POSGRADOS_ERROR = '';
 
-/* Solo el perfil administrador (desarrollador) puede eliminar posgrados. */
+/* ---------- Permisos por perfil ---------- */
+/* Administrador (Desarrollador): acceso total. */
+function esAdministradorDesarrollador() {
+  return state.role === 'administrador';
+}
+
+/* Administrador (Desarrollador) y Administrador (Jefe RENSeG): editar posgrado completo. */
+function puedeEditarPosgradoCompleto() {
+  return state.role === 'administrador' || state.role === 'jefe';
+}
+
+/* Desarrollador, Jefe RENSeG y Coordinador pueden registrar posgrados. */
+function puedeRegistrarPosgrado() {
+  return state.role === 'administrador' || state.role === 'jefe' || state.role === 'coordinador';
+}
+
+/* Solo el Administrador (Desarrollador) puede eliminar posgrados. */
 function puedeEliminarPosgrados() {
-  return !!(state.session && String(state.session.rol || '') === 'administrador');
+  return esAdministradorDesarrollador();
+}
+
+/* Desarrollador y Jefe RENSeG pueden registrar y editar usuarios. */
+function puedeGestionarUsuarios() {
+  return state.role === 'administrador' || state.role === 'jefe';
+}
+
+/* Solo el Administrador (Desarrollador) puede eliminar usuarios. */
+function puedeEliminarUsuarios() {
+  return esAdministradorDesarrollador();
 }
 
 async function cargarDatosPosgrados() {
@@ -161,11 +188,12 @@ async function cargarDatosPosgrados() {
   POSGRADOS_ESTADO = 'cargando';
   POSGRADOS_ERROR = '';
 
-  const [resP, resU] = await Promise.all([
+  const [resP, resU, resC] = await Promise.all([
     conexion.from('posgrados')
       .select('id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera')
       .order('inicio', { ascending: false }),
     conexion.from('usuarios').select('ci,nombres,apellidos'),
+    conexion.from('carreras').select('nombre').order('nombre', { ascending: true }),
   ]);
 
   if (resP.error) {
@@ -203,6 +231,10 @@ async function cargarDatosPosgrados() {
       estado: dias === null ? 'activo' : (dias < 0 ? 'finalizado' : (dias <= 31 ? 'alerta' : 'activo')),
     };
   });
+
+  if (!resC.error) {
+    CARRERAS = (resC.data || []).map(c => c.nombre);
+  }
 
   POSGRADOS_ESTADO = 'listo';
 }
@@ -648,6 +680,7 @@ function renderPosgrados() {
   const q = (window.__posQuery || '').toLowerCase().trim();
   const filtro = window.__posFiltro || 'todos';
   const puedeBorrar = puedeEliminarPosgrados();
+  const puedeEditarTodo = puedeEditarPosgradoCompleto();
 
   const filtrados = POSGRADOS.filter(p => {
     if (q && !(p.nombre + ' ' + (p.coordinador || '') + ' ' + (p.carrera || '')).toLowerCase().includes(q)) return false;
@@ -662,6 +695,10 @@ function renderPosgrados() {
       const dias = diasEntre(new Date(), new Date(p.culminacion + 'T00:00:00'));
       if (dias <= 15) chipClass = 'chip--urgent';
     }
+    const botonEditar = puedeEditarTodo
+      ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-posgrado="${p.id}">Editar</button>`
+      : `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-part="${p.id}">Editar participantes</button>`;
+
     return `
     <tr>
       <td style="font-weight:600;">${p.nombre}${p.carrera ? `<div style="font-size:11.5px;color:var(--usgp-muted);font-weight:500;margin-top:2px;">${p.carrera}</div>` : ''}</td>
@@ -672,8 +709,8 @@ function renderPosgrados() {
       <td style="text-align:center;font-weight:700;">${p.participantes}</td>
       <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estadoLabel}</span></td>
       <td style="text-align:right;white-space:nowrap;">
-        <button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-part="${p.id}">Editar participantes</button>
-        ${puedeBorrar ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-posgrado="${p.id}" title="Solo el administrador puede eliminar posgrados">Eliminar</button>` : ''}
+        ${botonEditar}
+        ${puedeBorrar ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-posgrado="${p.id}" title="Solo el Administrador (Desarrollador) puede eliminar posgrados">Eliminar</button>` : ''}
       </td>
     </tr>`;
   }).join('');
@@ -692,10 +729,11 @@ function renderPosgrados() {
       <div>
         <h1 class="page-head__title">Posgrados registrados</h1>
         <p class="page-head__sub">Listado de programas y su estado de culminación.</p>
-        ${puedeBorrar ? '<p style="margin:6px 0 0;font-size:11.5px;color:var(--usgp-muted);">Solo tu perfil de administrador puede eliminar posgrados.</p>' : ''}
+        ${puedeBorrar ? '<p style="margin:6px 0 0;font-size:11.5px;color:var(--usgp-muted);">Solo tu perfil de Administrador (Desarrollador) puede eliminar posgrados.</p>' : ''}
+        ${puedeEditarTodo ? '<p style="margin:4px 0 0;font-size:11.5px;color:var(--usgp-muted);">Tu perfil puede editar los datos completos del posgrado.</p>' : '<p style="margin:4px 0 0;font-size:11.5px;color:var(--usgp-muted);">Tu perfil solo puede actualizar la cantidad de participantes.</p>'}
       </div>
       <div class="page-head__actions">
-        <a class="btn" href="registrar.html">${icon('plus')} Nuevo posgrado</a>
+        ${puedeRegistrarPosgrado() ? `<a class="btn" href="registrar.html">${icon('plus')} Nuevo posgrado</a>` : ''}
       </div>
     </div>
 
@@ -739,7 +777,7 @@ function renderPosgrados() {
       </div>
     </div>`}
 
-    <!-- Modal editar participantes -->
+    <!-- Modal editar participantes (solo coordinadores) -->
     <div class="modal" id="partModal">
       <div class="modal__card" style="max-width:420px;">
         <div class="modal__head">
@@ -761,6 +799,66 @@ function renderPosgrados() {
         <div class="modal__foot">
           <button class="btn btn--ghost" id="partModalCancel">Cancelar</button>
           <button class="btn" id="partModalSave">Guardar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal editar posgrado completo (administrador y jefe) -->
+    <div class="modal" id="posModal">
+      <div class="modal__card" style="max-width:620px;">
+        <div class="modal__head">
+          <h3>Editar posgrado</h3>
+          <button class="modal__close" id="posModalClose" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div class="modal__body">
+          <p id="posModalNombre" style="margin:0 0 12px;font-size:14px;font-weight:600;color:var(--usgp-ink);"></p>
+          <div id="posModalMsg" class="message" role="alert" aria-live="polite" style="margin-bottom:12px;">
+            <span id="posModalMsgText"></span>
+          </div>
+          <div class="mfield">
+            <label for="posNombre">Nombre del posgrado</label>
+            <input id="posNombre" type="text" required placeholder="Ej. Maestría en Educación">
+          </div>
+          <div class="mrow">
+            <div class="mfield">
+              <label for="posInicio">Fecha de inicio</label>
+              <input id="posInicio" type="date" required>
+            </div>
+            <div class="mfield">
+              <label for="posDur">Duración</label>
+              <select id="posDur" required>
+                <option value="12">1 año</option>
+                <option value="18">18 meses</option>
+                <option value="24">2 años</option>
+                <option value="36">3 años</option>
+              </select>
+            </div>
+          </div>
+          <div class="mrow">
+            <div class="mfield">
+              <label for="posPart">Cantidad de participantes</label>
+              <input id="posPart" type="number" min="1" required placeholder="35">
+            </div>
+            <div class="mfield">
+              <label for="posCarrera">Carrera</label>
+              <select id="posCarrera">
+                <option value="">Sin carrera</option>
+                ${CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <div style="padding:14px 16px;border-radius:10px;background:var(--usgp-red-soft);border:1px solid #F3C9CF;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <div>
+              <span style="font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E1526;">Fecha de culminación (calculada)</span>
+              <div id="posCulm" style="margin-top:2px;font-size:17px;font-weight:800;color:var(--usgp-red);">—</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost" id="posModalCancel">Cancelar</button>
+          <button class="btn" id="posModalSave">Guardar</button>
         </div>
       </div>
     </div>
@@ -895,8 +993,8 @@ function renderUsuarios() {
       <td style="text-align:right;white-space:nowrap;">
         ${u.permanente
           ? '<span style="font-size:11px;color:var(--usgp-soft);font-style:italic;">Cuenta protegida</span>'
-          : `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-user="${u.ci}">Editar</button>
-             <button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-user="${u.ci}">Eliminar</button>`}
+          : `${puedeGestionarUsuarios() ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-user="${u.ci}">Editar</button>` : ''}
+             ${puedeEliminarUsuarios() ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-user="${u.ci}">Eliminar</button>` : ''}`}
       </td>
     </tr>`).join('');
 
@@ -910,13 +1008,14 @@ function renderUsuarios() {
         <h1 class="page-head__title">Usuarios RENSeG</h1>
         <p class="page-head__sub">Administración de cuentas de coordinadores y asistentes.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
-          <span class="topbar__role">Administrador: ${contarRol('administrador')}/1</span>
+          <span class="topbar__role">Administrador (Desarrollador): ${contarRol('administrador')}/1</span>
+          <span class="topbar__role">Administrador (Jefe RENSeG): ${contarRol('jefe')}/1</span>
           <span class="topbar__role">Asistentes RENSeG: ${contarRol('asistente')}/3</span>
           <span class="topbar__role">Coordinadores: ${contarRol('coordinador')}</span>
         </div>
       </div>
       <div class="page-head__actions">
-        <button class="btn" id="btnNuevoUsuario">${icon('plus')} Nuevo usuario</button>
+        ${puedeGestionarUsuarios() ? `<button class="btn" id="btnNuevoUsuario">${icon('plus')} Nuevo usuario</button>` : ''}
       </div>
     </div>
 
@@ -991,10 +1090,11 @@ function renderUsuarios() {
               <label for="uRol">Rol</label>
               <select id="uRol" required>
                 <option value="">Selecciona…</option>
+                <option value="jefe">Administrador (Jefe RENSeG)</option>
+                <option value="asistente">Asistente RENSeG</option>
                 <option value="coordinador">Coordinador de posgrado</option>
-                <option value="asistente" ${rolLleno('asistente') ? 'disabled' : ''}>Asistente RENSeG${rolLleno('asistente') ? ' (límite alcanzado: 3)' : ''}</option>
               </select>
-              <p class="hint">El perfil de Administrador es único y no se crea ni se modifica desde aquí.</p>
+              <p class="hint">El perfil Administrador (Desarrollador) es único y está protegido. Aquí puedes crear el perfil Jefe RENSeG, asistentes y coordinadores (límites: 1 jefe, 3 asistentes).</p>
             </div>
             <div class="mfield" id="uCarreraWrap" style="display:none;">
               <label for="uCarrera">Carrera de posgrado</label>
@@ -1297,6 +1397,15 @@ function bindEvents(route) {
       const cedula = document.getElementById('uCedula');
       const rol = document.getElementById('uRol');
       const pass = document.getElementById('uPass');
+
+      /* Reconstruir opciones de rol respetando límites */
+      const etiquetasRol = { jefe: 'Administrador (Jefe RENSeG)', asistente: 'Asistente RENSeG', coordinador: 'Coordinador de posgrado' };
+      rol.innerHTML = '<option value="">Selecciona…</option>' +
+        ['jefe', 'asistente', 'coordinador'].map(r => {
+          const lleno = rolLleno(r) && !(mode === 'edit' && user && user.rol === r);
+          return `<option value="${r}" ${lleno ? 'disabled' : ''}>${etiquetasRol[r]}${lleno ? ' (límite alcanzado: ' + LIMITES_ROL[r] + ')' : ''}</option>`;
+        }).join('');
+
       const pass2 = document.getElementById('uPass2');
 
       cedula.disabled = false;
@@ -1399,6 +1508,7 @@ function bindEvents(route) {
 
     document.querySelectorAll('[data-edit-user]').forEach(btn => {
       btn.addEventListener('click', () => {
+        if (!puedeGestionarUsuarios()) return;
         const ci = btn.getAttribute('data-edit-user');
         const u = USUARIOS.find(x => x.ci === ci);
         if (u && u.rol !== 'administrador') openModal('edit', u);
@@ -1407,6 +1517,7 @@ function bindEvents(route) {
 
     document.querySelectorAll('[data-del-user]').forEach(btn => {
       btn.addEventListener('click', async () => {
+        if (!puedeEliminarUsuarios()) return;
         const ci = btn.getAttribute('data-del-user');
         const u = USUARIOS.find(x => x.ci === ci);
         if (!u || u.rol === 'administrador') return;
@@ -1516,14 +1627,31 @@ function bindEvents(route) {
   if (route === 'posgrados') {
     const search = document.getElementById('posSearch');
     const filtro = document.getElementById('posFiltro');
-    const modal = document.getElementById('partModal');
-    const modalClose = document.getElementById('partModalClose');
-    const modalCancel = document.getElementById('partModalCancel');
-    const modalSave = document.getElementById('partModalSave');
-    const modalNombre = document.getElementById('partModalNombre');
-    const modalMsg = document.getElementById('partModalMsg');
-    const modalMsgText = document.getElementById('partModalMsgText');
+
+    // Modal participantes
+    const partModal = document.getElementById('partModal');
+    const partModalClose = document.getElementById('partModalClose');
+    const partModalCancel = document.getElementById('partModalCancel');
+    const partModalSave = document.getElementById('partModalSave');
+    const partModalNombre = document.getElementById('partModalNombre');
+    const partModalMsg = document.getElementById('partModalMsg');
+    const partModalMsgText = document.getElementById('partModalMsgText');
     const partInput = document.getElementById('partInput');
+
+    // Modal posgrado completo
+    const posModal = document.getElementById('posModal');
+    const posModalClose = document.getElementById('posModalClose');
+    const posModalCancel = document.getElementById('posModalCancel');
+    const posModalSave = document.getElementById('posModalSave');
+    const posModalNombre = document.getElementById('posModalNombre');
+    const posModalMsg = document.getElementById('posModalMsg');
+    const posModalMsgText = document.getElementById('posModalMsgText');
+    const posNombre = document.getElementById('posNombre');
+    const posInicio = document.getElementById('posInicio');
+    const posDur = document.getElementById('posDur');
+    const posPart = document.getElementById('posPart');
+    const posCarrera = document.getElementById('posCarrera');
+    const posCulm = document.getElementById('posCulm');
     const btnReintentar = document.getElementById('btnReintentarPosgrados');
 
     let editingId = null;
@@ -1542,27 +1670,66 @@ function bindEvents(route) {
       bindEvents('posgrados');
     });
 
+    function calcularCulminacion() {
+      if (!posInicio.value || !posDur.value) { posCulm.textContent = '—'; return; }
+      const meses = parseInt(posDur.value, 10);
+      const d = new Date(posInicio.value + 'T00:00:00');
+      d.setMonth(d.getMonth() + meses);
+      posCulm.textContent = fmtFecha(d.toISOString().slice(0, 10));
+    }
+
+    posInicio?.addEventListener('change', calcularCulminacion);
+    posDur?.addEventListener('change', calcularCulminacion);
+
+    // Modal participantes
     function openPartModal(id) {
       const p = POSGRADOS.find(x => x.id === id);
       if (!p) return;
       editingId = id;
-      modalNombre.textContent = p.nombre;
+      partModalNombre.textContent = p.nombre;
       partInput.value = p.participantes;
-      modalMsg.className = 'message';
-      modalMsgText.textContent = '';
-      modal.classList.add('show');
+      partModalMsg.className = 'message';
+      partModalMsgText.textContent = '';
+      partModal.classList.add('show');
       partInput.focus();
       partInput.select();
     }
 
     function closePartModal() {
-      modal.classList.remove('show');
+      partModal.classList.remove('show');
       editingId = null;
     }
 
-    modalClose?.addEventListener('click', closePartModal);
-    modalCancel?.addEventListener('click', closePartModal);
-    modal?.addEventListener('click', (e) => { if (e.target === modal) closePartModal(); });
+    partModalClose?.addEventListener('click', closePartModal);
+    partModalCancel?.addEventListener('click', closePartModal);
+    partModal?.addEventListener('click', (e) => { if (e.target === partModal) closePartModal(); });
+
+    // Modal posgrado completo
+    function openPosModal(id) {
+      const p = POSGRADOS.find(x => x.id === id);
+      if (!p) return;
+      editingId = id;
+      posModalNombre.textContent = p.nombre;
+      posNombre.value = p.nombre;
+      posInicio.value = p.inicio || '';
+      posDur.value = String(p.duracion_meses || '');
+      posPart.value = p.participantes;
+      posCarrera.value = p.carrera || '';
+      posModalMsg.className = 'message';
+      posModalMsgText.textContent = '';
+      calcularCulminacion();
+      posModal.classList.add('show');
+      posNombre.focus();
+    }
+
+    function closePosModal() {
+      posModal.classList.remove('show');
+      editingId = null;
+    }
+
+    posModalClose?.addEventListener('click', closePosModal);
+    posModalCancel?.addEventListener('click', closePosModal);
+    posModal?.addEventListener('click', (e) => { if (e.target === posModal) closePosModal(); });
 
     search?.addEventListener('input', () => {
       window.__posQuery = search.value;
@@ -1578,6 +1745,13 @@ function bindEvents(route) {
       btn.addEventListener('click', () => {
         const id = parseInt(btn.getAttribute('data-edit-part'), 10);
         openPartModal(id);
+      });
+    });
+
+    document.querySelectorAll('[data-edit-posgrado]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = parseInt(btn.getAttribute('data-edit-posgrado'), 10);
+        openPosModal(id);
       });
     });
 
@@ -1606,35 +1780,78 @@ function bindEvents(route) {
       });
     });
 
-    modalSave?.addEventListener('click', async () => {
+    partModalSave?.addEventListener('click', async () => {
       const val = parseInt(partInput.value, 10);
       if (!val || val < 1) {
-        modalMsgText.textContent = 'Ingresa una cantidad válida (mínimo 1).';
-        modalMsg.className = 'message show message--error';
+        partModalMsgText.textContent = 'Ingresa una cantidad válida (mínimo 1).';
+        partModalMsg.className = 'message show message--error';
         return;
       }
 
       const conexion = db();
       if (!conexion) {
-        modalMsgText.textContent = 'No hay conexión con Supabase.';
-        modalMsg.className = 'message show message--error';
+        partModalMsgText.textContent = 'No hay conexión con Supabase.';
+        partModalMsg.className = 'message show message--error';
         return;
       }
 
-      modalSave.disabled = true;
-      modalSave.textContent = 'Guardando…';
+      partModalSave.disabled = true;
+      partModalSave.textContent = 'Guardando…';
       const { error } = await conexion.from('posgrados').update({ participaciones: val }).eq('id', editingId);
-      modalSave.disabled = false;
-      modalSave.textContent = 'Guardar';
+      partModalSave.disabled = false;
+      partModalSave.textContent = 'Guardar';
 
       if (error) {
-        modalMsgText.textContent = traducirError(error);
-        modalMsg.className = 'message show message--error';
+        partModalMsgText.textContent = traducirError(error);
+        partModalMsg.className = 'message show message--error';
         return;
       }
 
       await cargarDatosPosgrados();
       closePartModal();
+      refrescarLista();
+    });
+
+    posModalSave?.addEventListener('click', async () => {
+      const nombre = posNombre.value.trim();
+      const inicio = posInicio.value;
+      const meses = parseInt(posDur.value, 10);
+      const participaciones = parseInt(posPart.value, 10);
+      const carrera = posCarrera.value;
+
+      if (!nombre) { posModalMsgText.textContent = 'El nombre es obligatorio.'; posModalMsg.className = 'message show message--error'; return; }
+      if (!inicio) { posModalMsgText.textContent = 'La fecha de inicio es obligatoria.'; posModalMsg.className = 'message show message--error'; return; }
+      if (!meses) { posModalMsgText.textContent = 'Selecciona la duración.'; posModalMsg.className = 'message show message--error'; return; }
+      if (!participaciones || participaciones < 1) { posModalMsgText.textContent = 'La cantidad de participantes debe ser al menos 1.'; posModalMsg.className = 'message show message--error'; return; }
+
+      const d = new Date(inicio + 'T00:00:00');
+      d.setMonth(d.getMonth() + meses);
+      const culminacion = d.toISOString().slice(0, 10);
+
+      const conexion = db();
+      if (!conexion) { posModalMsgText.textContent = 'No hay conexión con Supabase.'; posModalMsg.className = 'message show message--error'; return; }
+
+      posModalSave.disabled = true;
+      posModalSave.textContent = 'Guardando…';
+      const { error } = await conexion.from('posgrados').update({
+        nombre,
+        inicio,
+        duracion_meses: meses,
+        participaciones,
+        culminacion,
+        carrera: carrera || null,
+      }).eq('id', editingId);
+      posModalSave.disabled = false;
+      posModalSave.textContent = 'Guardar';
+
+      if (error) {
+        posModalMsgText.textContent = traducirError(error);
+        posModalMsg.className = 'message show message--error';
+        return;
+      }
+
+      await cargarDatosPosgrados();
+      closePosModal();
       refrescarLista();
     });
   }

@@ -701,11 +701,16 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=6"></script>
-  <script src="js/auth.js?v=6"></script>
+  <script src="js/config.js?v=8"></script>
+  <script src="js/auth.js?v=8"></script>
   <script>
     (function () {
-      const form = document.getElementById('loginForm');
+      window.irAlInicio = function (user) {
+         var mapa = { administrador: 'dashboard.html', jefe: 'posgrados.html', coordinador: 'posgrados.html', asistente: 'alertas.html' };
+         var rol = (user && user.rol) || '';
+         window.location.href = mapa[rol] || 'dashboard.html';
+       };
+       const form = document.getElementById('loginForm');
       const cedula = document.getElementById('cedula');
       const password = document.getElementById('password');
       const toggle = document.getElementById('togglePassword');
@@ -829,7 +834,7 @@
           }
 
           submitLabel.textContent = 'Acceso concedido';
-          window.location.href = 'dashboard.html';
+          irAlInicio(user);
         } catch (err) {
           console.error('[RENSeG] login:', err);
           setLoginBusy(false);
@@ -882,7 +887,7 @@
           showChangeMessage('Contraseña actualizada. Entrando al sistema…', 'success');
           changeLabel.textContent = 'Listo';
           window.setTimeout(function () {
-            window.location.href = 'dashboard.html';
+            irAlInicio(actualizado); // fallback
           }, 900);
         } catch (err) {
           console.error(err);
