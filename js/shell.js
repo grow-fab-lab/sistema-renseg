@@ -1999,11 +1999,12 @@ function bindEvents(route) {
           atendida_en: new Date().toISOString(),
         }).eq('id', id);
 
-        if (error) {
+          if (error) {
           cb.disabled = false;
           cb.checked = false;
-          if (/column .* does not exist|42703/i.test(String(error.message || ''))) {
-            alert('Falta ejecutar el SQL para agregar las columnas de "atendida" (ver sql/supabase_alertas_atendidas.sql).');
+          const msg = String(error.message || '');
+          if (/column .* does not exist|42703|schema cache|Could not find/i.test(msg)) {
+            alert('Falta ejecutar el SQL para agregar las columnas de "atendida".\n\nAbre Supabase → SQL Editor y ejecuta el archivo sql/supabase_alertas_atendidas.sql, luego recarga la página.');
           } else {
             alert(traducirError(error));
           }
