@@ -140,6 +140,73 @@ async function cargarDatosUsuarios() {
   if (!USUARIOS_ERROR) USUARIOS_ESTADO = 'listo';
 }
 
+/* ---------- Posgrados reales de Supabase ---------- */
+let POSGRADOS = [];
+let POSGRADOS_ESTADO = 'listo'; // 'cargando' | 'listo' | 'error'
+let POSGRADOS_ERROR = '';
+
+/* Solo el perfil administrador (desarrollador) puede eliminar posgrados. */
+function puedeEliminarPosgrados() {
+  return !!(state.session && String(state.session.rol || '') === 'administrador');
+}
+
+async function cargarDatosPosgrados() {
+  const conexion = db();
+  if (!conexion) {
+    POSGRADOS_ESTADO = 'error';
+    POSGRADOS_ERROR = 'No hay conexión con Supabase.';
+    return;
+  }
+
+  POSGRADOS_ESTADO = 'cargando';
+  POSGRADOS_ERROR = '';
+
+  const [resP, resU] = await Promise.all([
+    conexion.from('posgrados')
+      .select('id,nombre,coordinador_ci,inicio,duracion_meses,participaciones,culminacion,carrera')
+      .order('inicio', { ascending: false }),
+    conexion.from('usuarios').select('ci,nombres,apellidos'),
+  ]);
+
+  if (resP.error) {
+    console.error('[RENSeG] posgrados:', resP.error);
+    POSGRADOS_ESTADO = 'error';
+    POSGRADOS_ERROR = traducirError(resP.error);
+    return;
+  }
+
+  const personas = new Map();
+  (resU.data || []).forEach(u => {
+    personas.set(String(u.ci).trim(), (u.nombres + ' ' + u.apellidos).trim());
+  });
+
+  POSGRADOS = (resP.data || []).map(p => {
+    const ci = p.coordinador_ci ? String(p.coordinador_ci).trim() : '';
+    const hoy = new Date();
+    hoy.setHours(0, 0, 0, 0);
+    const dias = p.culminacion
+      ? diasEntre(hoy, new Date(p.culminacion + 'T00:00:00'))
+      : null;
+
+    return {
+      id: p.id,
+      nombre: p.nombre,
+      coordinador_ci: ci,
+      coordinador: personas.get(ci) || '',
+      inicio: p.inicio,
+      duracion_meses: p.duracion_meses,
+      duracion: p.duracion_meses + (p.duracion_meses === 1 ? ' mes' : ' meses'),
+      participantes: p.participaciones,
+      culminacion: p.culminacion,
+      carrera: p.carrera || '',
+      dias_restantes: dias,
+      estado: dias === null ? 'activo' : (dias < 0 ? 'finalizado' : (dias <= 31 ? 'alerta' : 'activo')),
+    };
+  });
+
+  POSGRADOS_ESTADO = 'listo';
+}
+
 /* ---------- helpers ---------- */
 function icon(name) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
@@ -259,6 +326,14 @@ async function initPage(route) {
 
   const content = document.getElementById('content');
   if (!content) return;
+
+  if (route === 'posgrados') {
+    content.innerHTML = renderPosgradosCargando();
+    await cargarDatosPosgrados();
+    content.innerHTML = renderPosgrados();
+    bindEvents(route);
+    return;
+  }
 
   if (route === 'usuarios') {
     content.innerHTML = renderUsuariosCargando();
@@ -541,43 +616,73 @@ function renderAlertas() {
   `;
 }
 
+function renderPosgradosCargando() {
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Posgrados registrados</h1>
+        <p class="page-head__sub">Cargando programas desde Supabase…</p>
+      </div>
+    </div>
+    <div class="card card__pad" style="padding:48px 24px;text-align:center;">
+      <div style="font-size:13.5px;color:var(--usgp-muted);">Un momento…</div>
+    </div>`;
+}
+
 function renderPosgrados() {
+  if (POSGRADOS_ESTADO === 'error') {
+    return `
+      <div class="page-head">
+        <div>
+          <h1 class="page-head__title">Posgrados registrados</h1>
+          <p class="page-head__sub">No se pudieron cargar los programas.</p>
+        </div>
+      </div>
+      <div class="card card__pad" style="max-width:640px;">
+        <div class="message show message--error" style="margin-bottom:14px;"><span>${POSGRADOS_ERROR}</span></div>
+        <p style="font-size:13px;color:var(--usgp-muted);margin:0 0 14px;">Revisa la conexión con Supabase y que la tabla <code>posgrados</code> exista.</p>
+        <button class="btn" id="btnReintentarPosgrados">Reintentar</button>
+      </div>`;
+  }
+
   const q = (window.__posQuery || '').toLowerCase().trim();
   const filtro = window.__posFiltro || 'todos';
-  const hoy = HOY;
+  const puedeBorrar = puedeEliminarPosgrados();
 
-  const filtrados = PROGRAMAS.filter(p => {
-    if (q && !(p.nombre + ' ' + (p.coordinador || '')).toLowerCase().includes(q)) return false;
-    const fin = new Date(p.culminacion + 'T00:00:00');
-    const dias = diasEntre(hoy, fin);
-    if (filtro === 'alerta') return dias >= 0 && dias <= 31;
-    if (filtro === 'activo') return dias > 31;
-    if (filtro === 'finalizado') return dias < 0;
+  const filtrados = POSGRADOS.filter(p => {
+    if (q && !(p.nombre + ' ' + (p.coordinador || '') + ' ' + (p.carrera || '')).toLowerCase().includes(q)) return false;
+    if (filtro !== 'todos' && p.estado !== filtro) return false;
     return true;
   });
 
   const rows = filtrados.map(p => {
-    const fin = new Date(p.culminacion + 'T00:00:00');
-    const dias = diasEntre(hoy, fin);
-    const estado = dias < 0 ? 'Finalizado' : (dias <= 31 ? 'En alerta' : 'Activo');
-    const chipClass = dias < 0 ? 'chip--ok' : (dias <= 15 ? 'chip--urgent' : (dias <= 31 ? 'chip--soon' : 'chip--ok'));
+    const estadoLabel = p.estado === 'alerta' ? 'En alerta' : (p.estado === 'finalizado' ? 'Finalizado' : 'Activo');
+    let chipClass = p.estado === 'alerta' ? 'chip--soon' : 'chip--ok';
+    if (p.estado === 'alerta' && p.culminacion) {
+      const dias = diasEntre(new Date(), new Date(p.culminacion + 'T00:00:00'));
+      if (dias <= 15) chipClass = 'chip--urgent';
+    }
     return `
     <tr>
-      <td style="font-weight:600;">${p.nombre}</td>
+      <td style="font-weight:600;">${p.nombre}${p.carrera ? `<div style="font-size:11.5px;color:var(--usgp-muted);font-weight:500;margin-top:2px;">${p.carrera}</div>` : ''}</td>
       <td style="font-size:12.5px;color:var(--usgp-muted);">${p.coordinador || '—'}</td>
-      <td>${fmtFecha(p.inicio)}</td>
+      <td>${p.inicio ? fmtFecha(p.inicio) : '—'}</td>
       <td>${p.duracion}</td>
-      <td>${fmtFecha(p.culminacion)}</td>
+      <td>${p.culminacion ? fmtFecha(p.culminacion) : '—'}</td>
       <td style="text-align:center;font-weight:700;">${p.participantes}</td>
-      <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estado}</span></td>
+      <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estadoLabel}</span></td>
       <td style="text-align:right;white-space:nowrap;">
         <button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-part="${p.id}">Editar participantes</button>
+        ${puedeBorrar ? `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-posgrado="${p.id}" title="Solo el administrador puede eliminar posgrados">Eliminar</button>` : ''}
       </td>
     </tr>`;
   }).join('');
 
+  const emptyIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:48px;height:48px;color:var(--usgp-soft);margin:0 auto 10px;"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z"></path><path d="m4 12 8 4.5 8-4.5"></path><path d="m4 16.5 8 4.5 8-4.5"></path></svg>`;
   const empty = filtrados.length === 0
-    ? `<div class="empty" style="margin:16px 0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:48px;height:48px;color:var(--usgp-soft);margin:0 auto 10px;"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z"></path><path d="m4 12 8 4.5 8-4.5"></path><path d="m4 16.5 8 4.5 8-4.5"></path></svg><h3>Sin resultados</h3><p>No se encontraron posgrados con ese criterio.</p></div>`
+    ? (POSGRADOS.length === 0
+        ? `<div class="empty" style="margin:16px 0;">${emptyIcon}<h3>Aún no hay posgrados registrados</h3><p>Registra el primer programa para comenzar el seguimiento.</p></div>`
+        : `<div class="empty" style="margin:16px 0;">${emptyIcon}<h3>Sin resultados</h3><p>No se encontraron posgrados con ese criterio.</p></div>`)
     : '';
 
   const totalPart = filtrados.reduce((s, p) => s + p.participantes, 0);
@@ -587,6 +692,7 @@ function renderPosgrados() {
       <div>
         <h1 class="page-head__title">Posgrados registrados</h1>
         <p class="page-head__sub">Listado de programas y su estado de culminación.</p>
+        ${puedeBorrar ? '<p style="margin:6px 0 0;font-size:11.5px;color:var(--usgp-muted);">Solo tu perfil de administrador puede eliminar posgrados.</p>' : ''}
       </div>
       <div class="page-head__actions">
         <a class="btn" href="registrar.html">${icon('plus')} Nuevo posgrado</a>
@@ -608,7 +714,7 @@ function renderPosgrados() {
           <option value="activo" ${filtro === 'activo' ? 'selected' : ''}>Activos</option>
           <option value="finalizado" ${filtro === 'finalizado' ? 'selected' : ''}>Finalizados</option>
         </select>
-        <span style="font-size:12px;color:var(--usgp-muted);">${filtrados.length} de ${PROGRAMAS.length} · ${totalPart} participantes</span>
+        <span style="font-size:12px;color:var(--usgp-muted);">${filtrados.length} de ${POSGRADOS.length} · ${totalPart} participantes</span>
       </div>
     </div>
 
@@ -1052,7 +1158,7 @@ function bindEvents(route) {
       msgText.textContent = '';
     }
 
-    form?.addEventListener('submit', (e) => {
+    form?.addEventListener('submit', async (e) => {
       e.preventDefault();
       hideMsg();
       hideAllErr();
@@ -1063,33 +1169,47 @@ function bindEvents(route) {
       if (!part.value || parseInt(part.value, 10) < 1) { showErr(errPart); ok = false; }
       if (!ok) { showMsg('Corrige los campos marcados.', 'error'); return; }
 
-      // loading
+      const conexion = db();
+      if (!conexion) {
+        showMsg('No hay conexión con Supabase.', 'error');
+        return;
+      }
+
+      const meses = { '1 a\u00f1o': 12, '18 meses': 18, '2 a\u00f1os': 24, '3 a\u00f1os': 36 }[dur.value] || 0;
+      const d = new Date(inicio.value + 'T00:00:00');
+      d.setMonth(d.getMonth() + meses);
+      const culminacion = d.toISOString().slice(0, 10);
+
       btn.disabled = true;
       spinner.style.display = 'block';
       btnLabel.textContent = 'Registrando…';
 
-      setTimeout(() => {
-        btn.disabled = false;
-        spinner.style.display = 'none';
-        btnLabel.innerHTML = icon('plus') + ' Registrar programa';
-        // demo: agregar al listado local
-        const meses = { '1 a\u00f1o': 12, '18 meses': 18, '2 a\u00f1os': 24, '3 a\u00f1os': 36 }[dur.value] || 0;
-        const d = new Date(inicio.value + 'T00:00:00');
-        d.setMonth(d.getMonth() + meses);
-        PROGRAMAS.push({
-          id: PROGRAMAS.length + 1,
+      try {
+        const { error } = await conexion.from('posgrados').insert({
           nombre: nombre.value.trim(),
           inicio: inicio.value,
-          duracion: dur.value,
-          participantes: parseInt(part.value, 10),
-          culminacion: d.toISOString().slice(0, 10),
-          coordinador: state.user.nombre,
+          duracion_meses: meses,
+          participaciones: parseInt(part.value, 10),
+          culminacion,
+          coordinador_ci: state.session ? String(state.session.ci).trim() : null,
+          carrera: null,
         });
-        showMsg('Vista previa: el programa se registró. Se conectará al backend.', 'info');
+        if (error) throw error;
+
+        showMsg('Posgrado registrado correctamente. Redirigiendo al listado…', 'info');
         form.reset();
         culm.textContent = '—';
         if (alerta) alerta.textContent = '—';
-      }, 900);
+
+        setTimeout(() => { window.location.href = 'posgrados.html'; }, 900);
+      } catch (err) {
+        console.error('[RENSeG] registrar posgrado:', err);
+        showMsg(traducirError(err), 'error');
+      } finally {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+        btnLabel.innerHTML = icon('plus') + ' Registrar programa';
+      }
     });
   }
 
@@ -1392,7 +1512,7 @@ function bindEvents(route) {
     });
   }
 
-  // Posgrados: búsqueda, filtro, edición de participantes
+  // Posgrados: búsqueda, filtro, edición de participantes y eliminación (solo admin)
   if (route === 'posgrados') {
     const search = document.getElementById('posSearch');
     const filtro = document.getElementById('posFiltro');
@@ -1404,11 +1524,26 @@ function bindEvents(route) {
     const modalMsg = document.getElementById('partModalMsg');
     const modalMsgText = document.getElementById('partModalMsgText');
     const partInput = document.getElementById('partInput');
+    const btnReintentar = document.getElementById('btnReintentarPosgrados');
 
     let editingId = null;
 
+    function refrescarLista() {
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderPosgrados();
+      bindEvents('posgrados');
+    }
+
+    btnReintentar?.addEventListener('click', async () => {
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderPosgradosCargando();
+      await cargarDatosPosgrados();
+      if (content) content.innerHTML = renderPosgrados();
+      bindEvents('posgrados');
+    });
+
     function openPartModal(id) {
-      const p = PROGRAMAS.find(x => x.id === id);
+      const p = POSGRADOS.find(x => x.id === id);
       if (!p) return;
       editingId = id;
       modalNombre.textContent = p.nombre;
@@ -1431,16 +1566,12 @@ function bindEvents(route) {
 
     search?.addEventListener('input', () => {
       window.__posQuery = search.value;
-      const content = document.getElementById('content');
-      if (content) content.innerHTML = renderPosgrados();
-      bindEvents('posgrados');
+      refrescarLista();
     });
 
     filtro?.addEventListener('change', () => {
       window.__posFiltro = filtro.value;
-      const content = document.getElementById('content');
-      if (content) content.innerHTML = renderPosgrados();
-      bindEvents('posgrados');
+      refrescarLista();
     });
 
     document.querySelectorAll('[data-edit-part]').forEach(btn => {
@@ -1450,23 +1581,61 @@ function bindEvents(route) {
       });
     });
 
-    modalSave?.addEventListener('click', () => {
+    document.querySelectorAll('[data-del-posgrado]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        if (!puedeEliminarPosgrados()) return;
+
+        const id = parseInt(btn.getAttribute('data-del-posgrado'), 10);
+        const p = POSGRADOS.find(x => x.id === id);
+        if (!p) return;
+        if (!confirm('¿Eliminar el posgrado "' + p.nombre + '"?\n\nEsta acción no se puede deshacer.')) return;
+
+        const conexion = db();
+        if (!conexion) { alert('No hay conexión con Supabase.'); return; }
+
+        btn.disabled = true;
+        const { error } = await conexion.from('posgrados').delete().eq('id', id);
+        if (error) {
+          btn.disabled = false;
+          alert(traducirError(error));
+          return;
+        }
+
+        POSGRADOS = POSGRADOS.filter(x => x.id !== id);
+        refrescarLista();
+      });
+    });
+
+    modalSave?.addEventListener('click', async () => {
       const val = parseInt(partInput.value, 10);
       if (!val || val < 1) {
         modalMsgText.textContent = 'Ingresa una cantidad válida (mínimo 1).';
         modalMsg.className = 'message show message--error';
         return;
       }
-      const p = PROGRAMAS.find(x => x.id === editingId);
-      if (p) p.participantes = val;
-      modalMsgText.textContent = 'Vista previa: los cambios se guardarán cuando se conecte el backend.';
-      modalMsg.className = 'message show message--info';
-      setTimeout(() => {
-        closePartModal();
-        const content = document.getElementById('content');
-        if (content) content.innerHTML = renderPosgrados();
-        bindEvents('posgrados');
-      }, 700);
+
+      const conexion = db();
+      if (!conexion) {
+        modalMsgText.textContent = 'No hay conexión con Supabase.';
+        modalMsg.className = 'message show message--error';
+        return;
+      }
+
+      modalSave.disabled = true;
+      modalSave.textContent = 'Guardando…';
+      const { error } = await conexion.from('posgrados').update({ participaciones: val }).eq('id', editingId);
+      modalSave.disabled = false;
+      modalSave.textContent = 'Guardar';
+
+      if (error) {
+        modalMsgText.textContent = traducirError(error);
+        modalMsg.className = 'message show message--error';
+        return;
+      }
+
+      await cargarDatosPosgrados();
+      closePartModal();
+      refrescarLista();
     });
   }
 
