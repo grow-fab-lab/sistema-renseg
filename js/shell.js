@@ -272,6 +272,50 @@ function logout() {
   window.location.href = 'index.html';
 }
 
+/* ---------- Cierre de sesion por inactividad (25 min) ---------- */
+const INACTIVITY_LIMIT = 25 * 60 * 1000;
+let _inactivityTimer = null;
+let _lastActivity = Date.now();
+
+function _logoutPorInactividad() {
+  if (localStorage.getItem('renseg_session')) {
+    try { if (_inactivityTimer) { clearTimeout(_inactivityTimer); _inactivityTimer = null; } } catch (e) {}
+    localStorage.removeItem('renseg_role');
+    localStorage.removeItem('renseg_session');
+    window.location.href = 'index.html';
+  }
+}
+
+function resetInactivityTimer() {
+  _lastActivity = Date.now();
+  if (_inactivityTimer) clearTimeout(_inactivityTimer);
+  _inactivityTimer = setTimeout(_logoutPorInactividad, INACTIVITY_LIMIT);
+}
+
+function initInactivityWatcher() {
+  if (!localStorage.getItem('renseg_session')) return;
+  const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click', 'wheel'];
+  let throttled = false;
+  events.forEach(ev => {
+    document.addEventListener(ev, () => {
+      if (throttled) return;
+      throttled = true;
+      setTimeout(() => { throttled = false; }, 1000);
+      resetInactivityTimer();
+    }, { passive: true });
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      if (Date.now() - _lastActivity > INACTIVITY_LIMIT) {
+        _logoutPorInactividad();
+      } else {
+        resetInactivityTimer();
+      }
+    }
+  });
+  resetInactivityTimer();
+}
+
 /* ---------- shell ---------- */
 function renderShell(activeRoute) {
   const role = ROLES[state.role];
@@ -351,6 +395,8 @@ async function initPage(route) {
   }
 
   renderShell(route);
+
+  initInactivityWatcher();
 
   const content = document.getElementById('content');
   if (!content) return;
