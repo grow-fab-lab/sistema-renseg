@@ -1,58 +1,117 @@
 -- ============================================================
--- RENSeG — Corrección: pgcrypto no visible desde PostgREST
--- Error típico: function crypt(text, text) does not exist
+-- RENSeG — Corrección definitiva de pgcrypto
+-- Error: function crypt(text, text) does not exist
 -- Ejecutar UNA vez en el SQL Editor de Supabase.
 -- ============================================================
--- Causa: en Supabase la extensión pgcrypto suele quedar instalada
--- en el esquema "extensions", pero las funciones hash_clave() y
--- verifica_clave() se crearon sin ese esquema en el search_path.
--- Cuando el navegador las llama (security definer), no encuentran
--- crypt() ni gen_salt().
+-- Causa real:
+--   login_usuario() es SECURITY DEFINER con search_path = public.
+--   Al llamar a verifica_clave(), PostgreSQL "inlinea" esa función
+--   y el crypt() se resuelve con el search_path de login_usuario,
+--   que no incluye el esquema donde está pgcrypto.
+--
+-- Solución:
+--   Dejar de depender del search_path: cada llamada a crypt() y
+--   gen_salt() queda calificada con el esquema real de pgcrypto.
 -- ============================================================
 
 do $$
 declare
   v_schema text;
-  v_sql text;
 begin
-  -- 1) ¿En qué esquema está instalado pgcrypto?
+  -- 1) Descubrir en qué esquema está instalado pgcrypto
   select n.nspname into v_schema
     from pg_extension e
     join pg_namespace n on n.oid = e.extnamespace
    where e.extname = 'pgcrypto';
 
-  -- 2) Si no existe, lo instalamos en "extensions"
   if v_schema is null then
     create extension pgcrypto with schema extensions;
     v_schema := 'extensions';
   end if;
 
-  -- 3) Recreamos las funciones incluyendo ese esquema
-  v_sql := format($f$
+  -- 2) hash_clave: crypt() calificado con el esquema real
+  execute format($f$
     create or replace function public.hash_clave(clave text)
-    returns text language sql immutable
-    set search_path = public, %I, pg_catalog
-    as $b$ select crypt(clave, gen_salt('bf', 8)); $b$;
-  $f$, v_schema);
-  execute v_sql;
+    returns text
+    language sql
+    immutable
+    set search_path = public, pg_catalog
+    as $b$ select %I.crypt(clave, %I.gen_salt('bf', 8)); $b$;
+  $f$, v_schema, v_schema);
 
-  v_sql := format($f$
+  -- 3) verifica_clave: crypt() calificado con el esquema real
+  execute format($f$
     create or replace function public.verifica_clave(clave text, hash text)
-    returns boolean language sql immutable
-    set search_path = public, %I, pg_catalog
-    as $b$ select (hash = crypt(clave, hash)); $b$;
+    returns boolean
+    language sql
+    immutable
+    set search_path = public, pg_catalog
+    as $b$ select (hash = %I.crypt(clave, hash)); $b$;
   $f$, v_schema);
-  execute v_sql;
+
+  -- 4) login_usuario: compara el hash directamente (sin depender
+  --    de verifica_clave, para que no ocurra el inlining)
+  execute format($f$
+    create or replace function public.login_usuario(p_ci text, p_clave text)
+    returns table (
+      ci text, nombres text, apellidos text, correo text,
+      rol text, carrera text, primer_ingreso boolean
+    )
+    language sql
+    security definer
+    set search_path = public, pg_catalog
+    as $b$
+      select
+        u.ci::text, u.nombres, u.apellidos, u.correo,
+        u.rol, u.carrera, u.primer_ingreso
+      from public.usuarios u
+      where u.ci::text = trim(p_ci)
+        and u.activo = true
+        and u.password_hash = %I.crypt(p_clave, u.password_hash);
+    $b$;
+  $f$, v_schema);
+
+  -- 5) cambiar_clave: mismo criterio
+  execute format($f$
+    create or replace function public.cambiar_clave(
+      p_ci text, p_clave_actual text, p_clave_nueva text
+    )
+    returns boolean
+    language plpgsql
+    security definer
+    set search_path = public, pg_catalog
+    as $b$
+    begin
+      if length(p_clave_nueva) < 8 then
+        raise exception 'La nueva contraseña debe tener al menos 8 caracteres';
+      end if;
+
+      if p_clave_nueva = '12345678' then
+        raise exception 'No puedes volver a usar la contraseña por defecto';
+      end if;
+
+      update public.usuarios
+         set password_hash = %I.crypt(p_clave_nueva, %I.gen_salt('bf', 8)),
+             primer_ingreso = false
+       where ci::text = trim(p_ci)
+         and activo = true
+         and password_hash = %I.crypt(p_clave_actual, password_hash);
+
+      if not found then
+        raise exception 'La contraseña actual no es correcta';
+      end if;
+
+      return true;
+    end;
+    $b$;
+  $f$, v_schema, v_schema, v_schema);
 
   raise notice 'pgcrypto encontrado en el esquema: %', v_schema;
 end $$;
 
 -- ------------------------------------------------------------
--- Prueba (debe devolver true)
+-- Prueba: debe devolver 1 fila con tus datos
 -- ------------------------------------------------------------
-select public.verifica_clave(
-  'RJSS1984',
-  (select password_hash from public.usuarios where ci::text = '1354237792')
-) as clave_correcta;
+select * from public.login_usuario('1354237792', 'RJSS1984');
 
 -- Fin del script
