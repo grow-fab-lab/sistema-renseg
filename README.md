@@ -19,8 +19,8 @@ alertas de culminación.
 | Mi perfil | `perfil.html` | ✅ Funcional (datos de prueba) |
 | Acceso denegado | `denegado.html` | ✅ Funcional |
 
-> **Importante:** hoy la interfaz trabaja con datos de prueba en memoria (`shell.js`).
-> La conexión real con **Supabase** está pendiente (ver `supabase_setup.sql`).
+> **Importante:** hoy la interfaz trabaja con datos de prueba en memoria (`js/shell.js`).
+> La conexión real con **Supabase** está pendiente (ver `sql/supabase_setup.sql`).
 
 ---
 
@@ -28,24 +28,32 @@ alertas de culminación.
 
 ```
 Sistema Renseg/
-├── index.html              # Login (cédula + contraseña)
-├── dashboard.html          # Pantalla principal
-├── alertas.html            # Alertas de culminación
-├── posgrados.html          # Listado de posgrados
-├── registrar.html          # Formulario de registro
-├── usuarios.html           # CRUD de usuarios y carreras
-├── perfil.html             # Datos de cuenta y cambio de contraseña
-├── denegado.html           # Pantalla 403
-├── shell.js                # Plantilla compartida: menú, topbar, datos, lógica
-├── styles.css              # Estilos compartidos (paleta USGP)
-├── supabase_setup.sql      # Script de base de datos para Supabase
-├── logo-Renseg.jpg
-├── logo-emprendimiento.jpg
-├── logo-grow-26.jpg
-└── ANÁLISIS FUNCIONAL DEL SISTEMA RENSeG.docx
+├── index.html                  # Login (cédula + contraseña)
+├── dashboard.html              # Pantalla principal
+├── alertas.html                # Alertas de culminación
+├── posgrados.html              # Listado de posgrados
+├── registrar.html              # Formulario de registro
+├── usuarios.html               # CRUD de usuarios y carreras
+├── perfil.html                 # Datos de cuenta y cambio de contraseña
+├── denegado.html               # Pantalla 403
+├── css/
+│   └── styles.css              # Estilos compartidos (paleta USGP)
+├── js/
+│   └── shell.js                # Plantilla compartida: menú, topbar, datos, lógica
+├── assets/
+│   ├── img/
+│   │   ├── logo-emprendimiento.jpg
+│   │   ├── logo-renseg.jpg
+│   │   └── logo-grow.jpg
+│   └── docs/
+│       └── Analisis-Funcional-RENSeG.docx
+├── sql/
+│   └── supabase_setup.sql      # Script de base de datos para Supabase
+├── README.md
+└── .gitignore
 ```
 
-Cada pantalla es un archivo independiente que carga `styles.css` y `shell.js`.
+Cada pantalla es un archivo independiente que carga `css/styles.css` y `js/shell.js`.
 No requiere build, bundler ni dependencias de Node.
 
 ---
@@ -106,7 +114,7 @@ Tipografía: **Source Sans 3** (Google Fonts) con respaldo en Corbel/Calibri.
 
 ## Base de datos (Supabase)
 
-El archivo `supabase_setup.sql` crea:
+El archivo `sql/supabase_setup.sql` crea:
 
 - Tablas: `carreras`, `usuarios`, `posgrados`
 - Vista: `alertas_vista` (posgrados que culminan en 0–31 días)

@@ -95,7 +95,7 @@ function renderShell(activeRoute) {
     topbar.innerHTML = `
       <div class="topbar__brand">
         <button class="hamburger" id="hamburger" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
-        <img class="topbar__seal" src="logo-emprendimiento.jpg" alt="USGP">
+        <img class="topbar__seal" src="assets/img/logo-emprendimiento.jpg" alt="USGP">
         <div class="topbar__name">
           <strong>RENSeG</strong>
           <span>Registro y Seguimiento de Posgrados</span>
