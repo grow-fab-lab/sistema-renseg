@@ -6,7 +6,7 @@ const ROLES = {
   administrador: { label: 'Administrador', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
   jefe:          { label: 'Jefe RENSeG',   menu: ['alertas', 'usuarios', 'perfil'] },
   coordinador:   { label: 'Coordinador',    menu: ['posgrados', 'registrar', 'perfil'] },
-  asistente:     { label: 'Asistente',     menu: ['alertas', 'perfil'] },
+  asistente:     { label: 'Asistente RENSeG', menu: ['alertas', 'perfil'] },
 };
 
 const MENU = {
@@ -55,6 +55,90 @@ const state = {
     : { nombre: 'Rafael Salazar', ci: '1312345678' },
   session: SESSION,
 };
+
+/* ---------- datos reales de Supabase ---------- */
+let USUARIOS = [];
+let CARRERAS = [];
+let USUARIOS_ESTADO = 'listo'; // 'cargando' | 'listo' | 'error'
+let USUARIOS_ERROR = '';
+
+/* Límites de perfiles por rol */
+const LIMITES_ROL = {
+  administrador: 1,
+  asistente: 3,
+  coordinador: Infinity,
+};
+
+function db() {
+  return (window.Auth && window.Auth.db) ? window.Auth.db : null;
+}
+
+function traducirError(err) {
+  const msg = (err && err.message) ? String(err.message) : 'Error inesperado';
+  if (/duplicate key|ya existe/i.test(msg)) return 'Ya existe un registro con esa cédula o correo.';
+  if (/violates foreign key/i.test(msg)) return 'No se puede borrar: ese registro está en uso.';
+  if (/row-level security/i.test(msg)) return 'La base de datos rechazó la operación (permisos).';
+  return msg;
+}
+
+function contarRol(rol) {
+  return USUARIOS.filter(u => u.rol === rol).length;
+}
+
+function rolLleno(rol) {
+  const limite = LIMITES_ROL[rol];
+  return limite !== undefined && contarRol(rol) >= limite;
+}
+
+async function cargarDatosUsuarios() {
+  const conexion = db();
+  if (!conexion) {
+    USUARIOS_ESTADO = 'error';
+    USUARIOS_ERROR = 'No hay conexión con Supabase.';
+    return;
+  }
+
+  USUARIOS_ESTADO = 'cargando';
+  USUARIOS_ERROR = '';
+
+  const [resU, resC] = await Promise.all([
+    conexion.from('usuarios')
+      .select('ci,nombres,apellidos,correo,rol,carrera,primer_ingreso,activo')
+      .order('rol', { ascending: true })
+      .order('apellidos', { ascending: true }),
+    conexion.from('carreras').select('nombre').order('nombre', { ascending: true }),
+  ]);
+
+  if (!resU.error) {
+    USUARIOS = (resU.data || []).map(u => ({
+      ci: String(u.ci).trim(),
+      nombres: u.nombres,
+      apellidos: u.apellidos,
+      correo: u.correo,
+      rol: u.rol,
+      carrera: u.carrera || '',
+      primer_ingreso: u.primer_ingreso === true,
+      activo: u.activo !== false,
+      permanente: u.rol === 'administrador',
+    }));
+  } else {
+    console.error('[RENSeG] usuarios:', resU.error);
+    USUARIOS_ESTADO = 'error';
+    USUARIOS_ERROR = traducirError(resU.error);
+  }
+
+  if (!resC.error) {
+    CARRERAS = (resC.data || []).map(c => c.nombre);
+  } else {
+    console.error('[RENSeG] carreras:', resC.error);
+    if (!USUARIOS_ERROR) {
+      USUARIOS_ESTADO = 'error';
+      USUARIOS_ERROR = traducirError(resC.error);
+    }
+  }
+
+  if (!USUARIOS_ERROR) USUARIOS_ESTADO = 'listo';
+}
 
 /* ---------- helpers ---------- */
 function icon(name) {
@@ -162,7 +246,7 @@ function renderShell(activeRoute) {
 }
 
 /* ---------- init de página ---------- */
-function initPage(route) {
+async function initPage(route) {
   if (!ROLES[state.role]) { state.role = 'administrador'; localStorage.setItem('renseg_role', state.role); }
 
   // gating por rol
@@ -176,12 +260,19 @@ function initPage(route) {
   const content = document.getElementById('content');
   if (!content) return;
 
+  if (route === 'usuarios') {
+    content.innerHTML = renderUsuariosCargando();
+    await cargarDatosUsuarios();
+    content.innerHTML = renderUsuarios();
+    bindEvents(route);
+    return;
+  }
+
   switch (route) {
     case 'dashboard':  content.innerHTML = renderDashboard(); break;
     case 'alertas':    content.innerHTML = renderAlertas(); break;
     case 'posgrados':  content.innerHTML = renderPosgrados(); break;
     case 'registrar':  content.innerHTML = renderRegistrar(); break;
-    case 'usuarios':   content.innerHTML = renderUsuarios(); break;
     case 'perfil':     content.innerHTML = renderPerfil(); break;
     default:           content.innerHTML = renderAlertas();
   }
@@ -651,7 +742,37 @@ function renderRegistrar() {
   `;
 }
 
+function renderUsuariosCargando() {
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Usuarios RENSeG</h1>
+        <p class="page-head__sub">Cargando cuentas desde Supabase…</p>
+      </div>
+    </div>
+    <div class="card card__pad" style="padding:48px 24px;text-align:center;">
+      <div style="font-size:13.5px;color:var(--usgp-muted);">Un momento…</div>
+    </div>`;
+}
+
 function renderUsuarios() {
+  if (USUARIOS_ESTADO === 'error') {
+    return `
+      <div class="page-head">
+        <div>
+          <h1 class="page-head__title">Usuarios RENSeG</h1>
+          <p class="page-head__sub">No se pudieron cargar las cuentas.</p>
+        </div>
+      </div>
+      <div class="card card__pad" style="max-width:640px;">
+        <div class="message show message--error" style="margin-bottom:14px;">
+          <span>${USUARIOS_ERROR}</span>
+        </div>
+        <p style="font-size:13px;color:var(--usgp-muted);margin:0 0 14px;">Revisa que la conexión con Supabase esté configurada en <code>js/config.js</code> y que las tablas existan.</p>
+        <button class="btn" id="btnReintentarUsuarios">Reintentar</button>
+      </div>`;
+  }
+
   const q = (window.__userQuery || '').toLowerCase().trim();
   const filtrados = USUARIOS.filter(u => {
     if (!q) return true;
@@ -663,7 +784,7 @@ function renderUsuarios() {
       <td style="font-weight:600;">${u.nombres} ${u.apellidos}</td>
       <td>${u.ci}</td>
       <td style="color:var(--usgp-muted);font-size:12.5px;">${u.correo}</td>
-      <td><span class="topbar__role" style="background:${u.rol === 'administrador' ? 'var(--usgp-red-soft)' : '#F2F5F9'};color:${u.rol === 'administrador' ? 'var(--usgp-red)' : '#334A66'};">${ROLES[u.rol].label}${u.permanente ? ' · permanente' : ''}</span></td>
+      <td><span class="topbar__role" style="background:${u.rol === 'administrador' ? 'var(--usgp-red-soft)' : '#F2F5F9'};color:${u.rol === 'administrador' ? 'var(--usgp-red)' : '#334A66'};">${(ROLES[u.rol] || { label: u.rol }).label}${u.permanente ? ' · permanente' : ''}</span></td>
       <td style="font-size:12.5px;color:var(--usgp-muted);">${u.rol === 'coordinador' ? u.carrera : '—'}</td>
       <td style="text-align:right;white-space:nowrap;">
         ${u.permanente
@@ -682,6 +803,11 @@ function renderUsuarios() {
       <div>
         <h1 class="page-head__title">Usuarios RENSeG</h1>
         <p class="page-head__sub">Administración de cuentas de coordinadores y asistentes.</p>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+          <span class="topbar__role">Administrador: ${contarRol('administrador')}/1</span>
+          <span class="topbar__role">Asistentes RENSeG: ${contarRol('asistente')}/3</span>
+          <span class="topbar__role">Coordinadores: ${contarRol('coordinador')}</span>
+        </div>
       </div>
       <div class="page-head__actions">
         <button class="btn" id="btnNuevoUsuario">${icon('plus')} Nuevo usuario</button>
@@ -759,10 +885,10 @@ function renderUsuarios() {
               <label for="uRol">Rol</label>
               <select id="uRol" required>
                 <option value="">Selecciona…</option>
-                <option value="jefe">Jefe RENSeG</option>
                 <option value="coordinador">Coordinador de posgrado</option>
-                <option value="asistente">Asistente RENSeG</option>
+                <option value="asistente" ${rolLleno('asistente') ? 'disabled' : ''}>Asistente RENSeG${rolLleno('asistente') ? ' (límite alcanzado: 3)' : ''}</option>
               </select>
+              <p class="hint">El perfil de Administrador es único y no se crea ni se modifica desde aquí.</p>
             </div>
             <div class="mfield" id="uCarreraWrap" style="display:none;">
               <label for="uCarrera">Carrera de posgrado</label>
@@ -783,13 +909,15 @@ function renderUsuarios() {
             <div class="mrow">
               <div class="mfield">
                 <label for="uPass">Contraseña</label>
-                <input id="uPass" type="password" required minlength="6" placeholder="Defecto: 12345678">
+                <input id="uPass" type="password" minlength="6" autocomplete="new-password" placeholder="Defecto: 12345678">
+                <p class="hint">Déjalo vacío para usar la clave por defecto 12345678.</p>
               </div>
               <div class="mfield">
                 <label for="uPass2">Confirmar contraseña</label>
-                <input id="uPass2" type="password" required placeholder="Repite la contraseña">
+                <input id="uPass2" type="password" autocomplete="new-password" placeholder="Repite la contraseña">
               </div>
             </div>
+            <p class="hint" style="margin-top:-2px;">El usuario deberá cambiar la contraseña en su primer ingreso.</p>
           </form>
         </div>
         <div class="modal__foot">
@@ -1000,6 +1128,7 @@ function bindEvents(route) {
   if (route === 'usuarios') {
     const search = document.getElementById('userSearch');
     const btnNuevo = document.getElementById('btnNuevoUsuario');
+    const btnReintentar = document.getElementById('btnReintentarUsuarios');
     const modal = document.getElementById('userModal');
     const modalTitle = document.getElementById('userModalTitle');
     const modalClose = document.getElementById('userModalClose');
@@ -1013,28 +1142,65 @@ function bindEvents(route) {
 
     let editingCi = null;
 
+    function showHint(text, ok) {
+      carreraHint.textContent = text;
+      carreraHint.style.color = ok ? '#009B94' : '#8E1526';
+    }
+
+    function refrescarLista() {
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderUsuarios();
+      bindEvents('usuarios');
+    }
+
+    function refrescarSelectCarrera(valor) {
+      carreraSel.innerHTML = '<option value="">Selecciona…</option>' +
+        CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('');
+      carreraSel.value = valor || '';
+    }
+
+    btnReintentar?.addEventListener('click', async () => {
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderUsuariosCargando();
+      await cargarDatosUsuarios();
+      if (content) content.innerHTML = renderUsuarios();
+      bindEvents('usuarios');
+    });
+
     function openModal(mode, user) {
       editingCi = (mode === 'edit') ? user.ci : null;
       modalTitle.textContent = mode === 'edit' ? 'Editar usuario' : 'Nuevo usuario';
       modalMsg.className = 'message';
       modalMsgText.textContent = '';
       form.reset();
+
+      const cedula = document.getElementById('uCedula');
+      const rol = document.getElementById('uRol');
+      const pass = document.getElementById('uPass');
+      const pass2 = document.getElementById('uPass2');
+
+      cedula.disabled = false;
+      rol.disabled = false;
+      pass.disabled = false;
+      pass2.disabled = false;
+      pass.value = '';
+      pass2.value = '';
+
       if (mode === 'edit' && user) {
         document.getElementById('uNombres').value = user.nombres;
         document.getElementById('uApellidos').value = user.apellidos;
-        document.getElementById('uCedula').value = user.ci;
-        document.getElementById('uCedula').disabled = true;
+        cedula.value = user.ci;
+        cedula.disabled = true;
         document.getElementById('uCorreo').value = user.correo;
-        document.getElementById('uRol').value = user.rol;
-        document.getElementById('uRol').disabled = true;
-        document.getElementById('uCarrera').value = user.carrera || '';
-        document.getElementById('uPass').value = '';
-        document.getElementById('uPass2').value = '';
+        rol.value = user.rol;
+        rol.disabled = true;
+        pass.disabled = true;
+        pass2.disabled = true;
+        carreraSel.value = user.carrera || '';
         carreraWrap.style.display = user.rol === 'coordinador' ? '' : 'none';
       } else {
-        document.getElementById('uCedula').disabled = false;
-        document.getElementById('uRol').disabled = false;
         carreraWrap.style.display = 'none';
+        carreraSel.value = '';
       }
       modal.classList.add('show');
     }
@@ -1054,35 +1220,48 @@ function bindEvents(route) {
     const nuevaCarreraInput = document.getElementById('uNuevaCarrera');
     const carreraHint = document.getElementById('carreraHint');
 
-    btnAddCarrera?.addEventListener('click', () => {
+    btnAddCarrera?.addEventListener('click', async () => {
       const nombre = (nuevaCarreraInput.value || '').trim();
-      if (!nombre) { carreraHint.textContent = 'Escribe el nombre de la carrera.'; carreraHint.style.color = '#8E1526'; return; }
-      if (agregarCarrera(nombre)) {
-        // refresh select
-        const sel = document.getElementById('uCarrera');
-        sel.innerHTML = '<option value="">Selecciona…</option>' + CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('');
-        sel.value = nombre;
-        nuevaCarreraInput.value = '';
-        carreraHint.textContent = 'Carrera añadida.';
-        carreraHint.style.color = '#009B94';
-      } else {
-        carreraHint.textContent = 'Esa carrera ya existe.';
-        carreraHint.style.color = '#8E1526';
-      }
+      if (!nombre) { showHint('Escribe el nombre de la carrera.', false); return; }
+
+      const conexion = db();
+      if (!conexion) { showHint('No hay conexión con Supabase.', false); return; }
+
+      btnAddCarrera.disabled = true;
+      const { error } = await conexion.from('carreras').insert({ nombre });
+      btnAddCarrera.disabled = false;
+
+      if (error) { showHint(traducirError(error), false); return; }
+
+      if (!CARRERAS.includes(nombre)) CARRERAS.push(nombre);
+      CARRERAS.sort((a, b) => a.localeCompare(b, 'es'));
+      refrescarSelectCarrera(nombre);
+      nuevaCarreraInput.value = '';
+      showHint('Carrera añadida.', true);
     });
 
-    btnDelCarrera?.addEventListener('click', () => {
-      const sel = document.getElementById('uCarrera');
-      const val = sel.value;
-      if (!val) { carreraHint.textContent = 'Selecciona una carrera para eliminar.'; carreraHint.style.color = '#8E1526'; return; }
-      if (confirm('¿Eliminar la carrera "' + val + '" de la lista?')) {
-        if (eliminarCarrera(val)) {
-          sel.innerHTML = '<option value="">Selecciona…</option>' + CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('');
-          sel.value = '';
-          carreraHint.textContent = 'Carrera eliminada.';
-          carreraHint.style.color = '#009B94';
-        }
+    btnDelCarrera?.addEventListener('click', async () => {
+      const val = carreraSel.value;
+      if (!val) { showHint('Selecciona una carrera para eliminar.', false); return; }
+      if (!confirm('¿Eliminar la carrera "' + val + '" de la lista?')) return;
+
+      const conexion = db();
+      if (!conexion) { showHint('No hay conexión con Supabase.', false); return; }
+
+      btnDelCarrera.disabled = true;
+      const { error } = await conexion.from('carreras').delete().eq('nombre', val);
+      btnDelCarrera.disabled = false;
+
+      if (error) {
+        showHint(/foreign key/i.test(String(error.message || ''))
+          ? 'No se puede eliminar: hay usuarios o posgrados con esa carrera.'
+          : traducirError(error), false);
+        return;
       }
+
+      CARRERAS = CARRERAS.filter(c => c !== val);
+      refrescarSelectCarrera('');
+      showHint('Carrera eliminada.', true);
     });
 
     btnNuevo?.addEventListener('click', () => openModal('new'));
@@ -1102,25 +1281,35 @@ function bindEvents(route) {
       btn.addEventListener('click', () => {
         const ci = btn.getAttribute('data-edit-user');
         const u = USUARIOS.find(x => x.ci === ci);
-        if (u) openModal('edit', u);
+        if (u && u.rol !== 'administrador') openModal('edit', u);
       });
     });
+
     document.querySelectorAll('[data-del-user]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const ci = btn.getAttribute('data-del-user');
         const u = USUARIOS.find(x => x.ci === ci);
-        if (!u) return;
-        if (confirm('Eliminar al usuario ' + u.nombres + ' ' + u.apellidos + '?')) {
-          USUARIOS = USUARIOS.filter(x => x.ci !== ci);
-          const content = document.getElementById('content');
-          if (content) content.innerHTML = renderUsuarios();
-          bindEvents('usuarios');
+        if (!u || u.rol === 'administrador') return;
+        if (!confirm('Eliminar al usuario ' + u.nombres + ' ' + u.apellidos + '?')) return;
+
+        const conexion = db();
+        if (!conexion) { alert('No hay conexión con Supabase.'); return; }
+
+        btn.disabled = true;
+        const { error } = await conexion.from('usuarios').delete().eq('ci', ci);
+        if (error) {
+          btn.disabled = false;
+          alert(traducirError(error));
+          return;
         }
+
+        USUARIOS = USUARIOS.filter(x => x.ci !== ci);
+        refrescarLista();
       });
     });
 
     const modalSave = document.getElementById('userModalSave');
-    modalSave?.addEventListener('click', () => {
+    modalSave?.addEventListener('click', async () => {
       const nombres = document.getElementById('uNombres').value.trim();
       const apellidos = document.getElementById('uApellidos').value.trim();
       const ci = document.getElementById('uCedula').value.trim();
@@ -1136,37 +1325,70 @@ function bindEvents(route) {
       }
 
       if (!nombres || !apellidos) { showErr('Nombres y apellidos son obligatorios.'); return; }
-      if (!/^[0-9]{10}$/.test(ci)) { showErr('La cedula debe tener 10 digitos.'); return; }
+      if (!/^[0-9]{10}$/.test(ci)) { showErr('La cédula debe tener 10 dígitos.'); return; }
       if (!correo.toLowerCase().endsWith('@sangregorio.edu.ec')) { showErr('El correo debe terminar en @sangregorio.edu.ec.'); return; }
       if (!rol) { showErr('Selecciona un rol.'); return; }
       if (rol === 'coordinador' && !carrera) { showErr('Selecciona la carrera de posgrado.'); return; }
+
       if (editingCi === null) {
-        if (pass && pass.length < 6) { showErr('La contrasena debe tener al menos 6 caracteres.'); return; }
-        if (pass && pass !== pass2) { showErr('Las contrasenas no coinciden.'); return; }
-        if (USUARIOS.some(u => u.ci === ci)) { showErr('Ya existe un usuario con esa cedula.'); return; }
-        USUARIOS.push({ ci, nombres, apellidos, correo, rol, carrera: rol === 'coordinador' ? carrera : '', permanente: false });
-      } else {
-        const u = USUARIOS.find(x => x.ci === editingCi);
-        if (!u) return;
-        u.nombres = nombres;
-        u.apellidos = apellidos;
-        u.correo = correo;
-        if (rol !== 'coordinador') u.carrera = '';
-        else u.carrera = carrera;
-        if (pass) {
-          if (pass.length < 6) { showErr('La contrasena debe tener al menos 6 caracteres.'); return; }
-          if (pass !== pass2) { showErr('Las contrasenas no coinciden.'); return; }
+        if (rolLleno(rol)) {
+          showErr('Ya se alcanzó el límite de ' + LIMITES_ROL[rol] + ' perfiles para el rol ' + rol + '.');
+          return;
         }
+        if (pass && pass.length < 6) { showErr('La contraseña debe tener al menos 6 caracteres.'); return; }
+        if (pass && pass !== pass2) { showErr('Las contraseñas no coinciden.'); return; }
+        if (USUARIOS.some(u => u.ci === ci)) { showErr('Ya existe un usuario con esa cédula.'); return; }
+        if (USUARIOS.some(u => u.correo.toLowerCase() === correo.toLowerCase())) { showErr('Ya existe un usuario con ese correo.'); return; }
       }
 
-      modalMsgText.textContent = 'Vista previa: el usuario se guardara cuando se conecte el backend.';
-      modalMsg.className = 'message show message--info';
-      setTimeout(() => {
+      const conexion = db();
+      if (!conexion) { showErr('No hay conexión con Supabase.'); return; }
+
+      const textoOriginal = modalSave.textContent;
+      modalSave.disabled = true;
+      modalSave.textContent = 'Guardando…';
+
+      try {
+        if (editingCi === null) {
+          const { data: hash, error: errHash } = await conexion.rpc('hash_clave', {
+            clave: pass || '12345678',
+          });
+          if (errHash) throw errHash;
+
+          const { error } = await conexion.from('usuarios').insert({
+            ci,
+            nombres,
+            apellidos,
+            correo,
+            rol,
+            carrera: rol === 'coordinador' ? carrera : null,
+            password_hash: hash,
+            primer_ingreso: true,
+            activo: true,
+          });
+          if (error) throw error;
+        } else {
+          const { error } = await conexion.from('usuarios')
+            .update({
+              nombres,
+              apellidos,
+              correo,
+              carrera: rol === 'coordinador' ? carrera : null,
+            })
+            .eq('ci', editingCi);
+          if (error) throw error;
+        }
+
+        await cargarDatosUsuarios();
         closeModal();
-        const content = document.getElementById('content');
-        if (content) content.innerHTML = renderUsuarios();
-        bindEvents('usuarios');
-      }, 900);
+        refrescarLista();
+      } catch (err) {
+        console.error('[RENSeG] guardar usuario:', err);
+        showErr(traducirError(err));
+      } finally {
+        modalSave.disabled = false;
+        modalSave.textContent = textoOriginal;
+      }
     });
   }
 
