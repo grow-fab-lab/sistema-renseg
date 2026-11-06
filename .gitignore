@@ -1,0 +1,23 @@
+# --- Sistema operativo ---
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Editores ---
+.vscode/
+.idea/
+*.swp
+
+# --- Archivos temporales de Office (Word/Excel) ---
+~$*
+
+# --- Credenciales y variables de entorno ---
+.env
+.env.*
+!.env.example
+supabase-config.js
+
+# --- Node (por si luego se agrega tooling) ---
+node_modules/
+npm-debug.log*
+package-lock.json

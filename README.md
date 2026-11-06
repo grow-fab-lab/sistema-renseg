@@ -1,0 +1,135 @@
+# RENSeG — Sistema de Registro y Seguimiento de Posgrados
+
+Sistema web de la **Universidad San Gregorio de Portoviejo (USGP)** para registrar y dar
+seguimiento a los programas de posgrado, controlando su duración, participaciones y
+alertas de culminación.
+
+---
+
+## Estado del proyecto
+
+| Módulo | Archivo | Estado |
+|---|---|---|
+| Inicio de sesión | `index.html` | ✅ Funcional (demo, sin backend) |
+| Dashboard | `dashboard.html` | ✅ Funcional (datos de prueba) |
+| Alertas de culminación | `alertas.html` | ✅ Funcional (datos de prueba) |
+| Posgrados registrados | `posgrados.html` | ✅ Funcional (datos de prueba) |
+| Registrar posgrado | `registrar.html` | ✅ Funcional (datos de prueba) |
+| Usuarios RENSeG | `usuarios.html` | ✅ Funcional (datos de prueba) |
+| Mi perfil | `perfil.html` | ✅ Funcional (datos de prueba) |
+| Acceso denegado | `denegado.html` | ✅ Funcional |
+
+> **Importante:** hoy la interfaz trabaja con datos de prueba en memoria (`shell.js`).
+> La conexión real con **Supabase** está pendiente (ver `supabase_setup.sql`).
+
+---
+
+## Estructura del proyecto
+
+```
+Sistema Renseg/
+├── index.html              # Login (cédula + contraseña)
+├── dashboard.html          # Pantalla principal
+├── alertas.html            # Alertas de culminación
+├── posgrados.html          # Listado de posgrados
+├── registrar.html          # Formulario de registro
+├── usuarios.html           # CRUD de usuarios y carreras
+├── perfil.html             # Datos de cuenta y cambio de contraseña
+├── denegado.html           # Pantalla 403
+├── shell.js                # Plantilla compartida: menú, topbar, datos, lógica
+├── styles.css              # Estilos compartidos (paleta USGP)
+├── supabase_setup.sql      # Script de base de datos para Supabase
+├── logo-Renseg.jpg
+├── logo-emprendimiento.jpg
+├── logo-grow-26.jpg
+└── ANÁLISIS FUNCIONAL DEL SISTEMA RENSeG.docx
+```
+
+Cada pantalla es un archivo independiente que carga `styles.css` y `shell.js`.
+No requiere build, bundler ni dependencias de Node.
+
+---
+
+## Cómo ejecutarlo localmente
+
+Abrir `index.html` directamente en el navegador funciona, pero se recomienda un
+servidor local para evitar restricciones del navegador:
+
+```powershell
+cd "C:\Users\Ing. Rafael Salazar\Documents\.onpenCode\Sistema Renseg"
+python -m http.server 8080 --bind 127.0.0.1
+```
+
+Luego abrir <http://127.0.0.1:8080/index.html>.
+
+---
+
+## Roles del sistema
+
+| Rol | Alcance |
+|---|---|
+| `administrador` | Acceso total. Solo existe **un** usuario (perfil del desarrollador) |
+| `jefe` | Consulta y supervisión de todos los posgrados |
+| `coordinador` | Gestión de los posgrados de su carrera |
+| `asistente` | Registro y actualización de participaciones |
+
+Reglas de negocio implementadas:
+
+- Inicio de sesión con **cédula de identidad** + contraseña.
+- Todo correo debe terminar en **`@sangregorio.edu.ec`**.
+- Usuarios nuevos se crean con la clave por defecto **`12345678`**.
+- Al primer ingreso se obliga a **cambiar la contraseña**.
+- A los **31 días o menos** de la culminación se genera una **alerta**
+  (incluye el nombre del coordinador de posgrado).
+- El usuario **Administrador es permanente**: no se puede eliminar.
+
+---
+
+## Paleta de marca USGP
+
+| Token | Color |
+|---|---|
+| Rojo USGP | `#B51E35` |
+| Rojo oscuro | `#851519` |
+| Rojo profundo | `#6B101B` |
+| Rojo suave | `#FBE9EC` |
+| Tinta | `#2B2B2B` |
+| Gris | `#6F6F6F` |
+| Lienzo | `#F6F6F4` |
+| Dorado | `#F8B100` |
+| Azul | `#001C43` |
+| Turquesa | `#00BBB3` |
+
+Tipografía: **Source Sans 3** (Google Fonts) con respaldo en Corbel/Calibri.
+
+---
+
+## Base de datos (Supabase)
+
+El archivo `supabase_setup.sql` crea:
+
+- Tablas: `carreras`, `usuarios`, `posgrados`
+- Vista: `alertas_vista` (posgrados que culminan en 0–31 días)
+- Funciones: `hash_clave()`, `verifica_clave()`, triggers de `updated_at`
+- 6 carreras iniciales y el usuario Administrador
+
+Para aplicarlo: **Supabase → SQL Editor → pegar el script → Run without RLS**.
+
+### ⚠️ Seguridad antes de publicar
+
+El script deja **RLS desactivado** y otorga permisos de lectura/escritura al rol
+`anon`; es una configuración **solo para desarrollo**. Antes de exponer el sistema
+en internet hay que:
+
+1. Activar RLS en las tres tablas (`alter table ... enable row level security`).
+2. Crear políticas por rol.
+3. No publicar la **`service_role` key** en el frontend (jamás).
+
+La tabla `usuarios` guarda hashes de contraseña: si el sitio se publica con RLS
+desactivado, cualquiera con la `anon key` podría leerlos.
+
+---
+
+## Créditos
+
+Desarrollado por **GROW** — Universidad San Gregorio de Portoviejo.

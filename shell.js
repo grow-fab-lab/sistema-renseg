@@ -1,0 +1,1339 @@
+/* ============================================================
+   RENSeG — shell compartido (topbar + sidebar + datos demo)
+   ============================================================ */
+
+const ROLES = {
+  administrador: { label: 'Administrador', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
+  jefe:          { label: 'Jefe RENSeG',   menu: ['alertas', 'usuarios', 'perfil'] },
+  coordinador:   { label: 'Coordinador',    menu: ['posgrados', 'registrar', 'perfil'] },
+  asistente:     { label: 'Asistente',     menu: ['alertas', 'perfil'] },
+};
+
+const MENU = {
+  dashboard:  { label: 'Inicio',        icon: 'home' },
+  posgrados:  { label: 'Posgrados',     icon: 'book' },
+  registrar:  { label: 'Registrar',     icon: 'plus' },
+  alertas:    { label: 'Alertas',       icon: 'bell' },
+  usuarios:   { label: 'Usuarios',      icon: 'users' },
+  perfil:     { label: 'Mi perfil',     icon: 'user' },
+};
+
+const ICONS = {
+  home:   '<path d="M3 11.5 12 4l9 7.5"></path><path d="M5 10v10h14V10"></path>',
+  book:   '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21.5z"></path><path d="M4 5.5v16"></path>',
+  plus:   '<path d="M12 5v14"></path><path d="M5 12h14"></path>',
+  bell:   '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10 21a2 2 0 0 0 4 0"></path>',
+  users:  '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path>',
+  user:   '<path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle>',
+  logout: '<path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><path d="M16 17l5-5-5-5"></path><path d="M21 12H9"></path>',
+};
+
+const HOME = { administrador: 'dashboard', jefe: 'alertas', coordinador: 'posgrados', asistente: 'alertas' };
+const ROUTE_FILE = {
+  dashboard: 'dashboard.html', alertas: 'alertas.html', posgrados: 'posgrados.html',
+  registrar: 'registrar.html', usuarios: 'usuarios.html', perfil: 'perfil.html',
+};
+
+const HOY = new Date('2027-12-26');
+
+const PROGRAMAS = [
+  { id: 1, nombre: 'Maestría en Educación',      inicio: '2026-01-15', duracion: '2 años',   participantes: 35, culminacion: '2028-01-15', coordinador: 'Carlos Mendoza' },
+  { id: 2, nombre: 'Maestría en Derecho',        inicio: '2026-01-20', duracion: '2 años',   participantes: 28, culminacion: '2028-01-20', coordinador: 'Carlos Mendoza' },
+  { id: 3, nombre: 'Maestría en Administración',  inicio: '2026-01-25', duracion: '2 años',   participantes: 40, culminacion: '2028-01-25', coordinador: 'María Fernanda López' },
+  { id: 4, nombre: 'Especialización en Pedagogía', inicio: '2026-06-01', duracion: '1 año',    participantes: 22, culminacion: '2027-06-01', coordinador: 'Carlos Mendoza' },
+  { id: 5, nombre: 'Maestría en Salud Pública',   inicio: '2025-09-10', duracion: '18 meses', participantes: 31, culminacion: '2027-03-10', coordinador: 'Ana Belén Vera' },
+];
+
+const state = {
+  role: localStorage.getItem('renseg_role') || 'administrador',
+  user: { nombre: 'Rafael Salazar', ci: '1312345678' },
+};
+
+/* ---------- helpers ---------- */
+function icon(name) {
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[name] || ''}</svg>`;
+}
+
+function iniciales(nombre) {
+  return nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(s => s[0]).join('').toUpperCase();
+}
+
+function diasEntre(a, b) { return Math.round((b - a) / (1000 * 60 * 60 * 24)); }
+
+function fmtFecha(iso) {
+  const d = new Date(iso + 'T00:00:00');
+  return d.toLocaleDateString('es-EC', { day: '2-digit', month: 'long', year: 'numeric' });
+}
+
+function alertasActivas() {
+  return PROGRAMAS.filter(p => {
+    const fin = new Date(p.culminacion + 'T00:00:00');
+    const dias = diasEntre(HOY, fin);
+    return dias >= 0 && dias <= 31;
+  });
+}
+
+function setRole(r) {
+  state.role = r;
+  localStorage.setItem('renseg_role', r);
+  const home = HOME[r] || 'dashboard';
+  window.location.href = ROUTE_FILE[home];
+}
+
+function logout() {
+  localStorage.removeItem('renseg_role');
+  window.location.href = 'index.html';
+}
+
+/* ---------- shell ---------- */
+function renderShell(activeRoute) {
+  const role = ROLES[state.role];
+  const topbar = document.getElementById('topbar');
+  const sidebar = document.getElementById('sidebar');
+
+  if (topbar) {
+    topbar.innerHTML = `
+      <div class="topbar__brand">
+        <button class="hamburger" id="hamburger" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
+        <img class="topbar__seal" src="logo-emprendimiento.jpg" alt="USGP">
+        <div class="topbar__name">
+          <strong>RENSeG</strong>
+          <span>Registro y Seguimiento de Posgrados</span>
+        </div>
+      </div>
+      <div class="topbar__right">
+        <label class="btn-ghost" style="cursor:default;gap:6px;">
+          <span style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Vista demo</span>
+          <select id="roleSelect" style="border:0;background:transparent;font:inherit;font-size:12.5px;font-weight:600;color:var(--usgp-ink);cursor:pointer;outline:0;">
+            ${Object.entries(ROLES).map(([k, v]) => `<option value="${k}" ${k === state.role ? 'selected' : ''}>${v.label}</option>`).join('')}
+          </select>
+        </label>
+        <div class="topbar__user">
+          <div class="topbar__avatar">${iniciales(state.user.nombre)}</div>
+          <div class="topbar__usermeta">
+            <strong>${state.user.nombre}</strong>
+            <span>${state.user.ci}</span>
+          </div>
+          <span class="topbar__role">${role.label}</span>
+        </div>
+        <button class="btn-ghost btn-logout" id="btnLogout">${icon('logout')} Salir</button>
+      </div>
+    `;
+  }
+
+  if (sidebar) {
+    sidebar.innerHTML = `
+      <div class="sidebar__group">Menú</div>
+      ${role.menu.map(k => `
+        <a class="nav-item ${k === activeRoute ? 'active' : ''}" href="${ROUTE_FILE[k]}">
+          ${icon(MENU[k].icon)}
+          <span>${MENU[k].label}</span>
+          ${k === 'alertas' ? `<span class="badge">${alertasActivas().length}</span>` : ''}
+        </a>`).join('')}
+    `;
+  }
+
+  // overlay (ensure exists)
+  let overlay = document.getElementById('overlay');
+  if (!overlay) {
+    overlay = document.createElement('div');
+    overlay.id = 'overlay';
+    overlay.className = 'overlay';
+    document.querySelector('.app')?.appendChild(overlay);
+  }
+
+  document.getElementById('roleSelect')?.addEventListener('change', e => setRole(e.target.value));
+  document.getElementById('btnLogout')?.addEventListener('click', logout);
+  const hb = document.getElementById('hamburger');
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('overlay');
+  hb?.addEventListener('click', () => { sb.classList.add('open'); ov.classList.add('show'); });
+  ov?.addEventListener('click', () => { sb.classList.remove('open'); ov.classList.remove('show'); });
+}
+
+/* ---------- init de página ---------- */
+function initPage(route) {
+  if (!ROLES[state.role]) { state.role = 'administrador'; localStorage.setItem('renseg_role', state.role); }
+
+  // gating por rol
+  if (!ROLES[state.role].menu.includes(route)) {
+    window.location.href = ROUTE_FILE[HOME[state.role]];
+    return;
+  }
+
+  renderShell(route);
+
+  const content = document.getElementById('content');
+  if (!content) return;
+
+  switch (route) {
+    case 'dashboard':  content.innerHTML = renderDashboard(); break;
+    case 'alertas':    content.innerHTML = renderAlertas(); break;
+    case 'posgrados':  content.innerHTML = renderPosgrados(); break;
+    case 'registrar':  content.innerHTML = renderRegistrar(); break;
+    case 'usuarios':   content.innerHTML = renderUsuarios(); break;
+    case 'perfil':     content.innerHTML = renderPerfil(); break;
+    default:           content.innerHTML = renderAlertas();
+  }
+
+  bindEvents(route);
+}
+
+/* ---------- vistas (devuelven HTML) ---------- */
+function renderDashboard() {
+  const total = PROGRAMAS.length;
+  const alertas = alertasActivas().sort((a, b) => new Date(a.culminacion) - new Date(b.culminacion));
+  const participantes = PROGRAMAS.reduce((s, p) => s + p.participantes, 0);
+  const finalizados = PROGRAMAS.filter(p => diasEntre(HOY, new Date(p.culminacion + 'T00:00:00')) < 0).length;
+  const proximas = alertas.slice(0, 3);
+
+  const alertasWidget = proximas.length
+    ? proximas.map(p => {
+        const fin = new Date(p.culminacion + 'T00:00:00');
+        const dias = diasEntre(HOY, fin);
+        const chipClass = dias <= 15 ? 'chip--urgent' : 'chip--soon';
+        return `
+          <a href="alertas.html" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border-radius:10px;background:#FAFAF7;border:1px solid var(--usgp-line);text-decoration:none;transition:background .16s ease;">
+            <div style="min-width:0;">
+              <div style="font-size:13.5px;font-weight:700;color:#1E1E1E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.nombre}</div>
+              <div style="font-size:11.5px;color:var(--usgp-muted);margin-top:2px;">${p.coordinador || '—'} · ${fmtFecha(p.culminacion)}</div>
+            </div>
+            <span class="alert-card__chip ${chipClass}" style="font-size:10px;flex:0 0 auto;">${dias} días</span>
+          </a>`;
+      }).join('')
+    : `<div style="padding:24px 14px;text-align:center;color:var(--usgp-muted);font-size:13px;">No hay alertas vigentes. 🎉</div>`;
+
+  const recientes = PROGRAMAS.slice().sort((a, b) => new Date(b.inicio) - new Date(a.inicio)).slice(0, 5);
+  const recientesRows = recientes.map(p => {
+    const fin = new Date(p.culminacion + 'T00:00:00');
+    const dias = diasEntre(HOY, fin);
+    const estado = dias < 0 ? 'Finalizado' : (dias <= 31 ? 'En alerta' : 'Activo');
+    const chipClass = dias < 0 ? 'chip--ok' : (dias <= 15 ? 'chip--urgent' : (dias <= 31 ? 'chip--soon' : 'chip--ok'));
+    return `
+      <tr>
+        <td style="font-weight:600;">${p.nombre}</td>
+        <td style="font-size:12.5px;color:var(--usgp-muted);">${p.coordinador || '—'}</td>
+        <td>${fmtFecha(p.culminacion)}</td>
+        <td style="text-align:center;font-weight:700;">${p.participantes}</td>
+        <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estado}</span></td>
+      </tr>`;
+  }).join('');
+
+  const quickActions = [
+    { label: 'Registrar posgrado', href: 'registrar.html', icon: 'plus', primary: true },
+    { label: 'Ver alertas', href: 'alertas.html', icon: 'bell' },
+    { label: 'Ver posgrados', href: 'posgrados.html', icon: 'book' },
+  ];
+  if (state.role === 'administrador' || state.role === 'jefe') {
+    quickActions.push({ label: 'Usuarios', href: 'usuarios.html', icon: 'users' });
+  }
+
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Hola, ${state.user.nombre.split(' ')[0]}</h1>
+        <p class="page-head__sub">Resumen general del sistema RENSeG · ${ROLES[state.role].label}.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn" href="registrar.html">${icon('plus')} Registrar posgrado</a>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="kpi__icon kpi__icon--red">${icon('book')}</div>
+        <div>
+          <div class="kpi__val">${total}</div>
+          <div class="kpi__label">Programas registrados</div>
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi__icon kpi__icon--gold">${icon('bell')}</div>
+        <div>
+          <div class="kpi__val">${alertas.length}</div>
+          <div class="kpi__label">Alertas vigentes</div>
+        </div>
+      </div>
+      <div class="kpi">
+        <div class="kpi__icon kpi__icon--teal">${icon('users')}</div>
+        <div>
+          <div class="kpi__val">${participantes}</div>
+          <div class="kpi__label">Participantes totales</div>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-bottom:22px;">
+      <div class="card card__pad">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
+          <h3 style="margin:0;font-size:14px;font-weight:700;color:#1E1E1E;">Próximas alertas</h3>
+          <a href="alertas.html" style="font-size:12px;font-weight:600;color:var(--usgp-red);">Ver todas →</a>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:8px;">${alertasWidget}</div>
+      </div>
+
+      <div class="card card__pad">
+        <h3 style="margin:0 0 12px;font-size:14px;font-weight:700;color:#1E1E1E;">Accesos rápidos</h3>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          ${quickActions.map(a => `
+            <a href="${a.href}" class="${a.primary ? 'btn' : 'btn btn--ghost'}" style="justify-content:flex-start;padding:0 14px;">
+              ${icon(a.icon)} ${a.label}
+            </a>`).join('')}
+        </div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--usgp-line);font-size:12px;color:var(--usgp-muted);">
+          Programas finalizados: <strong style="color:var(--usgp-ink);">${finalizados}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="overflow:hidden;">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--usgp-line);">
+        <h3 style="margin:0;font-size:14px;font-weight:700;color:#1E1E1E;">Últimos posgrados registrados</h3>
+        <a href="posgrados.html" style="font-size:12px;font-weight:600;color:var(--usgp-red);">Ver todos →</a>
+      </div>
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#F6F6F3;">
+              <th style="text-align:left;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Programa</th>
+              <th style="text-align:left;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Coordinador</th>
+              <th style="text-align:left;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Culminación</th>
+              <th style="text-align:center;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Participantes</th>
+              <th style="text-align:left;padding:10px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Estado</th>
+            </tr>
+          </thead>
+          <tbody>${recientesRows}</tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
+function renderAlertas() {
+  const q = (window.__alertaQuery || '').toLowerCase().trim();
+  const filtro = window.__alertaFiltro || 'todas';
+  const orden = window.__alertaOrden || 'fecha';
+
+  let alertas = alertasActivas().map(p => {
+    const fin = new Date(p.culminacion + 'T00:00:00');
+    const dias = diasEntre(HOY, fin);
+    return { ...p, dias };
+  });
+
+  // filtro
+  if (filtro === 'urgente') alertas = alertas.filter(a => a.dias <= 15);
+  else if (filtro === 'mes') alertas = alertas.filter(a => a.dias > 15 && a.dias <= 31);
+
+  // búsqueda
+  if (q) alertas = alertas.filter(a => (a.nombre + ' ' + (a.coordinador || '')).toLowerCase().includes(q));
+
+  // orden
+  if (orden === 'fecha') alertas.sort((a, b) => a.dias - b.dias);
+  else if (orden === 'participantes') alertas.sort((a, b) => b.participantes - a.participantes);
+  else if (orden === 'nombre') alertas.sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+
+  const urgentes = alertasActivas().filter(p => diasEntre(HOY, new Date(p.culminacion + 'T00:00:00')) <= 15).length;
+  const esteMes = alertasActivas().length;
+
+  const cards = alertas.length
+    ? alertas.map(p => {
+        const fin = new Date(p.culminacion + 'T00:00:00');
+        const dias = p.dias;
+        const chipClass = dias <= 15 ? 'chip--urgent' : 'chip--soon';
+        const chipText = dias <= 15 ? 'Urgente' : 'Este mes';
+        const total = diasEntre(new Date(p.inicio + 'T00:00:00'), fin);
+        const transcurrido = Math.max(0, total - dias);
+        const pct = total > 0 ? Math.min(100, Math.round((transcurrido / total) * 100)) : 100;
+        return `
+          <article class="alert-card">
+            <div class="alert-card__head">
+              <div style="min-width:0;">
+                <h3 class="alert-card__name">${p.nombre}</h3>
+                <p style="margin:4px 0 0;font-size:12px;color:var(--usgp-muted);">Coordinador: <strong style="color:var(--usgp-ink);font-weight:600;">${p.coordinador || '—'}</strong></p>
+              </div>
+              <span class="alert-card__chip ${chipClass}">${chipText} · ${dias} día${dias === 1 ? '' : 's'}</span>
+            </div>
+            <div class="alert-card__info">
+              <div><span>Culminación</span><strong>${fmtFecha(p.culminacion)}</strong></div>
+              <div><span>Participantes</span><strong>${p.participantes}</strong></div>
+              <div><span>Duración</span><strong>${p.duracion}</strong></div>
+            </div>
+            <div class="alert-card__bar"><span style="width:${pct}%"></span></div>
+            <div class="alert-card__foot" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <span>El programa se encuentra a ${dias} día${dias === 1 ? '' : 's'} de su culminación.</span>
+              <button class="btn btn--ghost" style="height:28px;padding:0 10px;font-size:11.5px;" data-detalle="${p.id}">Ver detalle</button>
+            </div>
+          </article>`;
+      }).join('')
+    : `<div class="empty" style="grid-column:1/-1;">
+        ${icon('bell')}
+        <h3>${filtro === 'todos' ? 'Sin alertas por ahora' : 'Sin resultados para este filtro'}</h3>
+        <p>${filtro === 'todos' ? 'No hay programas próximos a culminar en los próximos 31 días.' : 'Prueba con otro filtro o búsqueda.'}</p>
+      </div>`;
+
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Alertas RENSeG</h1>
+        <p class="page-head__sub">Programas de posgrado próximos a culminar.</p>
+      </div>
+      <div class="page-head__actions">
+        <span class="topbar__role" style="background:var(--usgp-red-soft);color:var(--usgp-red);">${alertas.length} programa${alertas.length === 1 ? '' : 's'}</span>
+      </div>
+    </div>
+
+    <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-bottom:18px;">
+      <div class="kpi" style="padding:14px 16px;">
+        <div class="kpi__icon kpi__icon--red" style="width:38px;height:38px;">${icon('bell')}</div>
+        <div><div class="kpi__val" style="font-size:20px;">${alertasActivas().length}</div><div class="kpi__label">Alertas vigentes</div></div>
+      </div>
+      <div class="kpi" style="padding:14px 16px;">
+        <div class="kpi__icon kpi__icon--gold" style="width:38px;height:38px;">${icon('bell')}</div>
+        <div><div class="kpi__val" style="font-size:20px;">${urgentes}</div><div class="kpi__label">Urgentes (≤15 días)</div></div>
+      </div>
+      <div class="kpi" style="padding:14px 16px;">
+        <div class="kpi__icon kpi__icon--teal" style="width:38px;height:38px;">${icon('bell')}</div>
+        <div><div class="kpi__val" style="font-size:20px;">${esteMes - urgentes}</div><div class="kpi__label">Este mes (16-31 días)</div></div>
+      </div>
+    </div>
+
+    <div class="card card__pad" style="margin-bottom:16px;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div style="position:relative;flex:1;min-width:200px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--usgp-soft);pointer-events:none;">
+            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input id="alertaSearch" type="search" placeholder="Buscar por programa o coordinador…" value="${window.__alertaQuery || ''}"
+            style="width:100%;height:40px;padding:0 14px 0 36px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13.5px;font-weight:500;outline:0;">
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="btn ${filtro === 'todas' ? '' : 'btn--ghost'}" style="height:36px;padding:0 12px;font-size:12px;" data-filtro="todas">Todas</button>
+          <button class="btn ${filtro === 'urgente' ? '' : 'btn--ghost'}" style="height:36px;padding:0 12px;font-size:12px;" data-filtro="urgente">Urgentes</button>
+          <button class="btn ${filtro === 'mes' ? '' : 'btn--ghost'}" style="height:36px;padding:0 12px;font-size:12px;" data-filtro="mes">Este mes</button>
+        </div>
+        <select id="alertaOrden" style="height:40px;padding:0 12px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13px;font-weight:600;background:#fff;outline:0;">
+          <option value="fecha" ${orden === 'fecha' ? 'selected' : ''}>Por fecha</option>
+          <option value="participantes" ${orden === 'participantes' ? 'selected' : ''}>Por participantes</option>
+          <option value="nombre" ${orden === 'nombre' ? 'selected' : ''}>Por nombre</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="alerts-grid">${cards}</div>
+
+    <!-- Modal detalle -->
+    <div class="modal" id="detalleModal">
+      <div class="modal__card" style="max-width:480px;">
+        <div class="modal__head">
+          <h3 id="detalleTitle">Detalle del programa</h3>
+          <button class="modal__close" id="detalleClose" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div class="modal__body" id="detalleBody"></div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost" id="detalleClose2">Cerrar</button>
+          <a class="btn" id="detalleLink" href="posgrados.html">Ver en posgrados</a>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPosgrados() {
+  const q = (window.__posQuery || '').toLowerCase().trim();
+  const filtro = window.__posFiltro || 'todos';
+  const hoy = HOY;
+
+  const filtrados = PROGRAMAS.filter(p => {
+    if (q && !(p.nombre + ' ' + (p.coordinador || '')).toLowerCase().includes(q)) return false;
+    const fin = new Date(p.culminacion + 'T00:00:00');
+    const dias = diasEntre(hoy, fin);
+    if (filtro === 'alerta') return dias >= 0 && dias <= 31;
+    if (filtro === 'activo') return dias > 31;
+    if (filtro === 'finalizado') return dias < 0;
+    return true;
+  });
+
+  const rows = filtrados.map(p => {
+    const fin = new Date(p.culminacion + 'T00:00:00');
+    const dias = diasEntre(hoy, fin);
+    const estado = dias < 0 ? 'Finalizado' : (dias <= 31 ? 'En alerta' : 'Activo');
+    const chipClass = dias < 0 ? 'chip--ok' : (dias <= 15 ? 'chip--urgent' : (dias <= 31 ? 'chip--soon' : 'chip--ok'));
+    return `
+    <tr>
+      <td style="font-weight:600;">${p.nombre}</td>
+      <td style="font-size:12.5px;color:var(--usgp-muted);">${p.coordinador || '—'}</td>
+      <td>${fmtFecha(p.inicio)}</td>
+      <td>${p.duracion}</td>
+      <td>${fmtFecha(p.culminacion)}</td>
+      <td style="text-align:center;font-weight:700;">${p.participantes}</td>
+      <td><span class="alert-card__chip ${chipClass}" style="font-size:10px;">${estado}</span></td>
+      <td style="text-align:right;white-space:nowrap;">
+        <button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-part="${p.id}">Editar participantes</button>
+      </td>
+    </tr>`;
+  }).join('');
+
+  const empty = filtrados.length === 0
+    ? `<div class="empty" style="margin:16px 0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:48px;height:48px;color:var(--usgp-soft);margin:0 auto 10px;"><path d="M4 7.5 12 3l8 4.5-8 4.5-8-4.5Z"></path><path d="m4 12 8 4.5 8-4.5"></path><path d="m4 16.5 8 4.5 8-4.5"></path></svg><h3>Sin resultados</h3><p>No se encontraron posgrados con ese criterio.</p></div>`
+    : '';
+
+  const totalPart = filtrados.reduce((s, p) => s + p.participantes, 0);
+
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Posgrados registrados</h1>
+        <p class="page-head__sub">Listado de programas y su estado de culminación.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn" href="registrar.html">${icon('plus')} Nuevo posgrado</a>
+      </div>
+    </div>
+
+    <div class="card card__pad" style="margin-bottom:16px;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div style="position:relative;flex:1;min-width:220px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--usgp-soft);pointer-events:none;">
+            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input id="posSearch" type="search" placeholder="Buscar por programa o coordinador…" value="${window.__posQuery || ''}"
+            style="width:100%;height:40px;padding:0 14px 0 36px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13.5px;font-weight:500;outline:0;">
+        </div>
+        <select id="posFiltro" style="height:40px;padding:0 12px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13px;font-weight:600;background:#fff;outline:0;">
+          <option value="todos" ${filtro === 'todos' ? 'selected' : ''}>Todos</option>
+          <option value="alerta" ${filtro === 'alerta' ? 'selected' : ''}>En alerta</option>
+          <option value="activo" ${filtro === 'activo' ? 'selected' : ''}>Activos</option>
+          <option value="finalizado" ${filtro === 'finalizado' ? 'selected' : ''}>Finalizados</option>
+        </select>
+        <span style="font-size:12px;color:var(--usgp-muted);">${filtrados.length} de ${PROGRAMAS.length} · ${totalPart} participantes</span>
+      </div>
+    </div>
+
+    ${empty ? empty : `
+    <div class="card" style="overflow:hidden;">
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#F6F6F3;">
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Programa</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Coordinador</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Inicio</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Duración</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Culminación</th>
+              <th style="text-align:center;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Participantes</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Estado</th>
+              <th style="padding:12px 16px;"></th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`}
+
+    <!-- Modal editar participantes -->
+    <div class="modal" id="partModal">
+      <div class="modal__card" style="max-width:420px;">
+        <div class="modal__head">
+          <h3>Editar participantes</h3>
+          <button class="modal__close" id="partModalClose" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div class="modal__body">
+          <p id="partModalNombre" style="margin:0 0 12px;font-size:14px;font-weight:600;color:var(--usgp-ink);"></p>
+          <div id="partModalMsg" class="message" role="alert" aria-live="polite" style="margin-bottom:12px;">
+            <span id="partModalMsgText"></span>
+          </div>
+          <div class="mfield">
+            <label for="partInput">Cantidad de participantes</label>
+            <input id="partInput" type="number" min="1" required placeholder="35">
+          </div>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost" id="partModalCancel">Cancelar</button>
+          <button class="btn" id="partModalSave">Guardar</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderRegistrar() {
+  const hoy = new Date().toISOString().slice(0, 10);
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Registrar posgrado</h1>
+        <p class="page-head__sub">Ingresa los datos del programa. La fecha de culminación se calcula automáticamente.</p>
+      </div>
+      <div class="page-head__actions">
+        <a class="btn btn--ghost" href="posgrados.html">${icon('book')} Ver posgrados</a>
+      </div>
+    </div>
+
+    <div class="card card__pad" style="max-width:680px;">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:18px;padding:12px 14px;background:#F6F6F3;border-radius:10px;border:1px solid var(--usgp-line);">
+        <div class="topbar__avatar" style="width:36px;height:36px;font-size:12px;">${iniciales(state.user.nombre)}</div>
+        <div>
+          <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Registrado por</div>
+          <div style="font-size:13.5px;font-weight:600;color:var(--usgp-ink);">${state.user.nombre} · ${ROLES[state.role].label}</div>
+        </div>
+      </div>
+
+      <div id="regMsg" class="message" role="alert" aria-live="polite" style="margin-bottom:16px;">
+        <span id="regMsgText"></span>
+      </div>
+
+      <form id="regForm" novalidate>
+        <div class="mfield">
+          <label for="rNombre">Nombre del posgrado</label>
+          <input id="rNombre" type="text" required placeholder="Ej. Maestría en Educación" autocomplete="off">
+          <p class="err" id="errNombre" style="display:none;">El nombre del posgrado es obligatorio.</p>
+        </div>
+
+        <div class="mrow">
+          <div class="mfield">
+            <label for="rInicio">Fecha de inicio</label>
+            <input id="rInicio" type="date" required>
+            <p class="err" id="errInicio" style="display:none;">Selecciona una fecha de inicio válida.</p>
+          </div>
+          <div class="mfield">
+            <label for="rDuracion">Duración</label>
+            <select id="rDuracion" required>
+              <option value="">Selecciona…</option>
+              <option value="1 año">1 año</option>
+              <option value="18 meses">18 meses</option>
+              <option value="2 años">2 años</option>
+              <option value="3 años">3 años</option>
+            </select>
+            <p class="err" id="errDuracion" style="display:none;">Selecciona la duración.</p>
+          </div>
+        </div>
+
+        <div class="mfield">
+          <label for="rPart">Cantidad de participantes</label>
+          <input id="rPart" type="number" min="1" required placeholder="35">
+          <p class="err" id="errPart" style="display:none;">Debe ser al menos 1 participante.</p>
+        </div>
+
+        <div style="padding:14px 16px;border-radius:10px;background:var(--usgp-red-soft);border:1px solid #F3C9CF;margin-bottom:18px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <div>
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E1526;">Fecha de culminación (calculada)</span>
+            <div id="rCulm" style="margin-top:2px;font-size:17px;font-weight:800;color:var(--usgp-red);">—</div>
+          </div>
+          <div style="text-align:right;">
+            <span style="font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E1526;">Alerta</span>
+            <div id="rAlerta" style="margin-top:2px;font-size:13px;font-weight:600;color:var(--usgp-ink);">—</div>
+          </div>
+        </div>
+
+        <div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+          <a class="btn btn--ghost" href="posgrados.html">Cancelar</a>
+          <button type="submit" class="btn" id="btnRegSubmit">
+            <span class="spinner" style="display:none;width:17px;height:17px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;"></span>
+            <span id="btnRegLabel">${icon('plus')} Registrar programa</span>
+          </button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+function renderUsuarios() {
+  const q = (window.__userQuery || '').toLowerCase().trim();
+  const filtrados = USUARIOS.filter(u => {
+    if (!q) return true;
+    return (u.nombres + ' ' + u.apellidos + ' ' + u.ci + ' ' + u.correo).toLowerCase().includes(q);
+  });
+
+  const rows = filtrados.map(u => `
+    <tr>
+      <td style="font-weight:600;">${u.nombres} ${u.apellidos}</td>
+      <td>${u.ci}</td>
+      <td style="color:var(--usgp-muted);font-size:12.5px;">${u.correo}</td>
+      <td><span class="topbar__role" style="background:${u.rol === 'administrador' ? 'var(--usgp-red-soft)' : '#F2F5F9'};color:${u.rol === 'administrador' ? 'var(--usgp-red)' : '#334A66'};">${ROLES[u.rol].label}${u.permanente ? ' · permanente' : ''}</span></td>
+      <td style="font-size:12.5px;color:var(--usgp-muted);">${u.rol === 'coordinador' ? u.carrera : '—'}</td>
+      <td style="text-align:right;white-space:nowrap;">
+        ${u.permanente
+          ? '<span style="font-size:11px;color:var(--usgp-soft);font-style:italic;">Cuenta protegida</span>'
+          : `<button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;margin-right:6px;" data-edit-user="${u.ci}">Editar</button>
+             <button class="btn btn--ghost" style="height:30px;padding:0 10px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" data-del-user="${u.ci}">Eliminar</button>`}
+      </td>
+    </tr>`).join('');
+
+  const empty = filtrados.length === 0
+    ? `<div class="empty" style="margin:16px 0;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:48px;height:48px;color:var(--usgp-soft);margin:0 auto 10px;"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M23 21v-2a4 4 0 0 0-3-3.87"></path><path d="M16 3.13a4 4 0 0 1 0 7.75"></path></svg><h3>Sin resultados</h3><p>No se encontraron usuarios con ese criterio.</p></div>`
+    : '';
+
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Usuarios RENSeG</h1>
+        <p class="page-head__sub">Administración de cuentas de coordinadores y asistentes.</p>
+      </div>
+      <div class="page-head__actions">
+        <button class="btn" id="btnNuevoUsuario">${icon('plus')} Nuevo usuario</button>
+      </div>
+    </div>
+
+    <div class="card card__pad" style="margin-bottom:16px;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <div style="position:relative;flex:1;min-width:220px;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position:absolute;left:12px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--usgp-soft);pointer-events:none;">
+            <circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path>
+          </svg>
+          <input id="userSearch" type="search" placeholder="Buscar por nombre o cédula…" value="${window.__userQuery || ''}"
+            style="width:100%;height:40px;padding:0 14px 0 36px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13.5px;font-weight:500;outline:0;">
+        </div>
+        <span style="font-size:12px;color:var(--usgp-muted);">${filtrados.length} de ${USUARIOS.length}</span>
+      </div>
+    </div>
+
+    ${empty ? empty : `
+    <div class="card" style="overflow:hidden;">
+      <div style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;font-size:13px;">
+          <thead>
+            <tr style="background:#F6F6F3;">
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Nombre</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Cédula</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Correo</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Rol</th>
+              <th style="text-align:left;padding:12px 16px;font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Carrera</th>
+              <th style="padding:12px 16px;"></th>
+            </tr>
+          </thead>
+          <tbody>${rows}</tbody>
+        </table>
+      </div>
+    </div>`}
+
+    <!-- Modal crear/editar -->
+    <div class="modal" id="userModal">
+      <div class="modal__card">
+        <div class="modal__head">
+          <h3 id="userModalTitle">Nuevo usuario</h3>
+          <button class="modal__close" id="userModalClose" aria-label="Cerrar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+          </button>
+        </div>
+        <div class="modal__body">
+          <div id="userModalMsg" class="message" role="alert" aria-live="polite" style="margin-bottom:12px;">
+            <span id="userModalMsgText"></span>
+          </div>
+          <form id="userForm" novalidate>
+            <div class="mrow">
+              <div class="mfield">
+                <label for="uNombres">Nombres</label>
+                <input id="uNombres" type="text" required placeholder="Ej. María Fernanda">
+              </div>
+              <div class="mfield">
+                <label for="uApellidos">Apellidos</label>
+                <input id="uApellidos" type="text" required placeholder="Ej. López">
+              </div>
+            </div>
+            <div class="mrow">
+              <div class="mfield">
+                <label for="uCedula">Cédula</label>
+                <input id="uCedula" type="text" inputmode="numeric" maxlength="10" required placeholder="10 dígitos">
+              </div>
+              <div class="mfield">
+                <label for="uCorreo">Correo institucional</label>
+                <input id="uCorreo" type="email" required placeholder="nombre@sangregorio.edu.ec">
+                <p class="hint">Debe terminar en @sangregorio.edu.ec</p>
+              </div>
+            </div>
+            <div class="mfield">
+              <label for="uRol">Rol</label>
+              <select id="uRol" required>
+                <option value="">Selecciona…</option>
+                <option value="jefe">Jefe RENSeG</option>
+                <option value="coordinador">Coordinador de posgrado</option>
+                <option value="asistente">Asistente RENSeG</option>
+              </select>
+            </div>
+            <div class="mfield" id="uCarreraWrap" style="display:none;">
+              <label for="uCarrera">Carrera de posgrado</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <select id="uCarrera" style="flex:1;">
+                  <option value="">Selecciona…</option>
+                  ${CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('')}
+                </select>
+                <button type="button" class="btn btn--ghost" id="btnDelCarrera" style="height:42px;padding:0 12px;font-size:12px;color:#8E1526;border-color:#F3C9CF;" title="Eliminar carrera seleccionada">Eliminar</button>
+              </div>
+              <div style="display:flex;gap:8px;margin-top:8px;">
+                <input id="uNuevaCarrera" type="text" placeholder="Nueva carrera…"
+                  style="flex:1;height:38px;padding:0 12px;border:1px solid var(--usgp-line);border-radius:9px;font-size:13px;font-weight:500;outline:0;">
+                <button type="button" class="btn btn--ghost" id="btnAddCarrera" style="height:38px;padding:0 12px;font-size:12px;">+ Añadir</button>
+              </div>
+              <p class="hint" id="carreraHint">Puedes añadir o eliminar carreras de la lista.</p>
+            </div>
+            <div class="mrow">
+              <div class="mfield">
+                <label for="uPass">Contraseña</label>
+                <input id="uPass" type="password" required minlength="6" placeholder="Defecto: 12345678">
+              </div>
+              <div class="mfield">
+                <label for="uPass2">Confirmar contraseña</label>
+                <input id="uPass2" type="password" required placeholder="Repite la contraseña">
+              </div>
+            </div>
+          </form>
+        </div>
+        <div class="modal__foot">
+          <button class="btn btn--ghost" id="userModalCancel">Cancelar</button>
+          <button class="btn" id="userModalSave">Guardar usuario</button>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function renderPerfil() {
+  return `
+    <div class="page-head">
+      <div>
+        <h1 class="page-head__title">Mi perfil</h1>
+        <p class="page-head__sub">Datos de tu cuenta y cambio de contraseña.</p>
+      </div>
+    </div>
+    <div class="card card__pad" style="max-width:560px;">
+      <div style="display:flex;align-items:center;gap:14px;margin-bottom:16px;">
+        <div class="topbar__avatar" style="width:56px;height:56px;font-size:20px;">${iniciales(state.user.nombre)}</div>
+        <div style="min-width:0;">
+          <div style="font-size:17px;font-weight:700;color:#1E1E1E;">${state.user.nombre}</div>
+          <div style="font-size:12.5px;color:var(--usgp-muted);margin-top:2px;">CI ${state.user.ci}</div>
+          <div style="margin-top:6px;"><span class="topbar__role">${ROLES[state.role].label}</span></div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:18px;padding:12px 14px;background:#F6F6F3;border-radius:10px;border:1px solid var(--usgp-line);">
+        <div>
+          <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Cuenta</div>
+          <div style="font-size:13px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">Activa</div>
+        </div>
+        <div>
+          <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Acceso</div>
+          <div style="font-size:13px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">RENSeG · USGP</div>
+        </div>
+      </div>
+      <div style="height:1px;background:var(--usgp-line);margin:0 0 16px;"></div>
+      <h3 style="margin:0 0 12px;font-size:13px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--usgp-soft);">Cambiar contraseña</h3>
+      <div id="perfilMsg" class="message" role="alert" aria-live="polite" style="margin-bottom:14px;">
+        <span id="perfilMsgText"></span>
+      </div>
+      <form id="perfilForm" novalidate>
+        <div style="margin-bottom:12px;">
+          <label for="pActual" style="display:block;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5A5A57;">Contraseña actual</label>
+          <input id="pActual" type="password" required placeholder="••••••••" autocomplete="current-password"
+            style="width:100%;height:44px;padding:0 14px;border:1px solid var(--usgp-line);border-radius:9px;font-size:14.5px;font-weight:500;outline:0;">
+        </div>
+        <div style="margin-bottom:12px;">
+          <label for="pNueva" style="display:block;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5A5A57;">Nueva contraseña</label>
+          <div style="position:relative;">
+            <input id="pNueva" type="password" required minlength="6" placeholder="Mínimo 6 caracteres" autocomplete="new-password"
+              style="width:100%;height:44px;padding:0 44px 0 14px;border:1px solid var(--usgp-line);border-radius:9px;font-size:14.5px;font-weight:500;outline:0;">
+            <button type="button" id="toggleNueva" aria-label="Mostrar contraseña"
+              style="position:absolute;right:6px;top:4px;width:36px;height:36px;border:0;border-radius:8px;background:transparent;color:var(--usgp-soft);cursor:pointer;display:grid;place-items:center;">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:18px;height:18px;">
+                <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path>
+                <circle cx="12" cy="12" r="2.6"></circle>
+              </svg>
+            </button>
+          </div>
+          <p style="margin:5px 0 0;font-size:11px;color:var(--usgp-soft);">Usa al menos 6 caracteres.</p>
+        </div>
+        <div style="margin-bottom:16px;">
+          <label for="pConfirm" style="display:block;margin-bottom:6px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#5A5A57;">Confirmar nueva contraseña</label>
+          <input id="pConfirm" type="password" required placeholder="Repite la contraseña" autocomplete="new-password"
+            style="width:100%;height:44px;padding:0 14px;border:1px solid var(--usgp-line);border-radius:9px;font-size:14.5px;font-weight:500;outline:0;">
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:10px;">
+          <button type="button" class="btn btn--ghost" id="btnCancelPerfil">Cancelar</button>
+          <button type="submit" class="btn" id="btnSavePerfil">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  `;
+}
+
+/* ---------- eventos por página ---------- */
+function bindEvents(route) {
+  if (route === 'registrar') {
+    const form = document.getElementById('regForm');
+    const nombre = document.getElementById('rNombre');
+    const inicio = document.getElementById('rInicio');
+    const dur = document.getElementById('rDuracion');
+    const part = document.getElementById('rPart');
+    const culm = document.getElementById('rCulm');
+    const alerta = document.getElementById('rAlerta');
+    const msg = document.getElementById('regMsg');
+    const msgText = document.getElementById('regMsgText');
+    const btn = document.getElementById('btnRegSubmit');
+    const btnLabel = document.getElementById('btnRegLabel');
+    const spinner = btn.querySelector('.spinner');
+
+    const errNombre = document.getElementById('errNombre');
+    const errInicio = document.getElementById('errInicio');
+    const errDuracion = document.getElementById('errDuracion');
+    const errPart = document.getElementById('errPart');
+
+    function showErr(el) { if (el) el.style.display = ''; }
+    function hideErr(el) { if (el) el.style.display = 'none'; }
+    function hideAllErr() { hideErr(errNombre); hideErr(errInicio); hideErr(errDuracion); hideErr(errPart); }
+
+    function calc() {
+      if (!inicio || !dur || !culm) return;
+      if (!inicio.value || !dur.value) { culm.textContent = '\u2014'; if (alerta) alerta.textContent = '\u2014'; return; }
+      const d = new Date(inicio.value + 'T00:00:00');
+      const meses = { '1 a\u00f1o': 12, '18 meses': 18, '2 a\u00f1os': 24, '3 a\u00f1os': 36 }[dur.value] || 0;
+      d.setMonth(d.getMonth() + meses);
+      const iso = d.toISOString().slice(0, 10);
+      culm.textContent = fmtFecha(iso);
+      const fin = new Date(iso + 'T00:00:00');
+      const hoy = HOY;
+      const dias = diasEntre(hoy, fin);
+      if (alerta) {
+        if (dias < 0) alerta.textContent = 'Finalizado';
+        else if (dias <= 31) alerta.textContent = 'En ' + dias + ' d\u00edas';
+        else alerta.textContent = 'En ' + Math.round(dias / 30) + ' meses';
+      }
+    }
+
+    inicio?.addEventListener('change', calc);
+    dur?.addEventListener('change', calc);
+    part?.addEventListener('input', () => { part.value = part.value.replace(/[^0-9]/g, ''); });
+
+    function showMsg(text, type) {
+      msgText.textContent = text;
+      msg.className = 'message show message--' + (type || 'error');
+    }
+    function hideMsg() {
+      msg.className = 'message';
+      msgText.textContent = '';
+    }
+
+    form?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      hideMsg();
+      hideAllErr();
+      let ok = true;
+      if (!nombre.value.trim()) { showErr(errNombre); ok = false; }
+      if (!inicio.value) { showErr(errInicio); ok = false; }
+      if (!dur.value) { showErr(errDuracion); ok = false; }
+      if (!part.value || parseInt(part.value, 10) < 1) { showErr(errPart); ok = false; }
+      if (!ok) { showMsg('Corrige los campos marcados.', 'error'); return; }
+
+      // loading
+      btn.disabled = true;
+      spinner.style.display = 'block';
+      btnLabel.textContent = 'Registrando…';
+
+      setTimeout(() => {
+        btn.disabled = false;
+        spinner.style.display = 'none';
+        btnLabel.innerHTML = icon('plus') + ' Registrar programa';
+        // demo: agregar al listado local
+        const meses = { '1 a\u00f1o': 12, '18 meses': 18, '2 a\u00f1os': 24, '3 a\u00f1os': 36 }[dur.value] || 0;
+        const d = new Date(inicio.value + 'T00:00:00');
+        d.setMonth(d.getMonth() + meses);
+        PROGRAMAS.push({
+          id: PROGRAMAS.length + 1,
+          nombre: nombre.value.trim(),
+          inicio: inicio.value,
+          duracion: dur.value,
+          participantes: parseInt(part.value, 10),
+          culminacion: d.toISOString().slice(0, 10),
+          coordinador: state.user.nombre,
+        });
+        showMsg('Vista previa: el programa se registró. Se conectará al backend.', 'info');
+        form.reset();
+        culm.textContent = '—';
+        if (alerta) alerta.textContent = '—';
+      }, 900);
+    });
+  }
+
+  if (route === 'perfil') {
+    const form = document.getElementById('perfilForm');
+    const actual = document.getElementById('pActual');
+    const nueva = document.getElementById('pNueva');
+    const confirmar = document.getElementById('pConfirm');
+    const msg = document.getElementById('perfilMsg');
+    const msgText = document.getElementById('perfilMsgText');
+    const toggle = document.getElementById('toggleNueva');
+    const cancel = document.getElementById('btnCancelPerfil');
+    const btn = document.getElementById('btnSavePerfil');
+    if (!form) return;
+    function showMsg(text, type) { msgText.textContent = text; msg.className = 'message show message--' + (type || 'error'); }
+    function hideMsg() { msg.className = 'message'; msgText.textContent = ''; }
+    toggle?.addEventListener('click', () => { const v = nueva.type === 'text'; nueva.type = v ? 'password' : 'text'; });
+    cancel?.addEventListener('click', () => { form.reset(); hideMsg(); });
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      hideMsg();
+      if (!actual.value) { showMsg('Ingresa tu contrase\u00f1a actual.', 'error'); actual.focus(); return; }
+      if (nueva.value.length < 6) { showMsg('La nueva contrase\u00f1a debe tener al menos 6 caracteres.', 'error'); nueva.focus(); return; }
+      if (nueva.value !== confirmar.value) { showMsg('Las contrase\u00f1as no coinciden.', 'error'); confirmar.focus(); return; }
+      btn.disabled = true;
+      btn.textContent = 'Guardando\u2026';
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.textContent = 'Guardar cambios';
+        showMsg('Vista previa: el cambio de contrase\u00f1a se conectar\u00e1 al backend.', 'info');
+        form.reset();
+      }, 700);
+    });
+  }
+
+  if (route === 'usuarios') {
+    const search = document.getElementById('userSearch');
+    const btnNuevo = document.getElementById('btnNuevoUsuario');
+    const modal = document.getElementById('userModal');
+    const modalTitle = document.getElementById('userModalTitle');
+    const modalClose = document.getElementById('userModalClose');
+    const modalCancel = document.getElementById('userModalCancel');
+    const modalMsg = document.getElementById('userModalMsg');
+    const modalMsgText = document.getElementById('userModalMsgText');
+    const form = document.getElementById('userForm');
+    const rolSel = document.getElementById('uRol');
+    const carreraWrap = document.getElementById('uCarreraWrap');
+    const carreraSel = document.getElementById('uCarrera');
+
+    let editingCi = null;
+
+    function openModal(mode, user) {
+      editingCi = (mode === 'edit') ? user.ci : null;
+      modalTitle.textContent = mode === 'edit' ? 'Editar usuario' : 'Nuevo usuario';
+      modalMsg.className = 'message';
+      modalMsgText.textContent = '';
+      form.reset();
+      if (mode === 'edit' && user) {
+        document.getElementById('uNombres').value = user.nombres;
+        document.getElementById('uApellidos').value = user.apellidos;
+        document.getElementById('uCedula').value = user.ci;
+        document.getElementById('uCedula').disabled = true;
+        document.getElementById('uCorreo').value = user.correo;
+        document.getElementById('uRol').value = user.rol;
+        document.getElementById('uRol').disabled = true;
+        document.getElementById('uCarrera').value = user.carrera || '';
+        document.getElementById('uPass').value = '';
+        document.getElementById('uPass2').value = '';
+        carreraWrap.style.display = user.rol === 'coordinador' ? '' : 'none';
+      } else {
+        document.getElementById('uCedula').disabled = false;
+        document.getElementById('uRol').disabled = false;
+        carreraWrap.style.display = 'none';
+      }
+      modal.classList.add('show');
+    }
+
+    function closeModal() {
+      modal.classList.remove('show');
+      editingCi = null;
+    }
+
+    rolSel?.addEventListener('change', () => {
+      carreraWrap.style.display = rolSel.value === 'coordinador' ? '' : 'none';
+      if (rolSel.value !== 'coordinador') carreraSel.value = '';
+    });
+
+    const btnAddCarrera = document.getElementById('btnAddCarrera');
+    const btnDelCarrera = document.getElementById('btnDelCarrera');
+    const nuevaCarreraInput = document.getElementById('uNuevaCarrera');
+    const carreraHint = document.getElementById('carreraHint');
+
+    btnAddCarrera?.addEventListener('click', () => {
+      const nombre = (nuevaCarreraInput.value || '').trim();
+      if (!nombre) { carreraHint.textContent = 'Escribe el nombre de la carrera.'; carreraHint.style.color = '#8E1526'; return; }
+      if (agregarCarrera(nombre)) {
+        // refresh select
+        const sel = document.getElementById('uCarrera');
+        sel.innerHTML = '<option value="">Selecciona…</option>' + CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('');
+        sel.value = nombre;
+        nuevaCarreraInput.value = '';
+        carreraHint.textContent = 'Carrera añadida.';
+        carreraHint.style.color = '#009B94';
+      } else {
+        carreraHint.textContent = 'Esa carrera ya existe.';
+        carreraHint.style.color = '#8E1526';
+      }
+    });
+
+    btnDelCarrera?.addEventListener('click', () => {
+      const sel = document.getElementById('uCarrera');
+      const val = sel.value;
+      if (!val) { carreraHint.textContent = 'Selecciona una carrera para eliminar.'; carreraHint.style.color = '#8E1526'; return; }
+      if (confirm('¿Eliminar la carrera "' + val + '" de la lista?')) {
+        if (eliminarCarrera(val)) {
+          sel.innerHTML = '<option value="">Selecciona…</option>' + CARRERAS.map(c => `<option value="${c}">${c}</option>`).join('');
+          sel.value = '';
+          carreraHint.textContent = 'Carrera eliminada.';
+          carreraHint.style.color = '#009B94';
+        }
+      }
+    });
+
+    btnNuevo?.addEventListener('click', () => openModal('new'));
+
+    modalClose?.addEventListener('click', closeModal);
+    modalCancel?.addEventListener('click', closeModal);
+    modal?.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
+
+    search?.addEventListener('input', () => {
+      window.__userQuery = search.value;
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderUsuarios();
+      bindEvents('usuarios');
+    });
+
+    document.querySelectorAll('[data-edit-user]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ci = btn.getAttribute('data-edit-user');
+        const u = USUARIOS.find(x => x.ci === ci);
+        if (u) openModal('edit', u);
+      });
+    });
+    document.querySelectorAll('[data-del-user]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const ci = btn.getAttribute('data-del-user');
+        const u = USUARIOS.find(x => x.ci === ci);
+        if (!u) return;
+        if (confirm('Eliminar al usuario ' + u.nombres + ' ' + u.apellidos + '?')) {
+          USUARIOS = USUARIOS.filter(x => x.ci !== ci);
+          const content = document.getElementById('content');
+          if (content) content.innerHTML = renderUsuarios();
+          bindEvents('usuarios');
+        }
+      });
+    });
+
+    const modalSave = document.getElementById('userModalSave');
+    modalSave?.addEventListener('click', () => {
+      const nombres = document.getElementById('uNombres').value.trim();
+      const apellidos = document.getElementById('uApellidos').value.trim();
+      const ci = document.getElementById('uCedula').value.trim();
+      const correo = document.getElementById('uCorreo').value.trim();
+      const rol = document.getElementById('uRol').value;
+      const carrera = document.getElementById('uCarrera').value;
+      const pass = document.getElementById('uPass').value;
+      const pass2 = document.getElementById('uPass2').value;
+
+      function showErr(text) {
+        modalMsgText.textContent = text;
+        modalMsg.className = 'message show message--error';
+      }
+
+      if (!nombres || !apellidos) { showErr('Nombres y apellidos son obligatorios.'); return; }
+      if (!/^[0-9]{10}$/.test(ci)) { showErr('La cedula debe tener 10 digitos.'); return; }
+      if (!correo.toLowerCase().endsWith('@sangregorio.edu.ec')) { showErr('El correo debe terminar en @sangregorio.edu.ec.'); return; }
+      if (!rol) { showErr('Selecciona un rol.'); return; }
+      if (rol === 'coordinador' && !carrera) { showErr('Selecciona la carrera de posgrado.'); return; }
+      if (editingCi === null) {
+        if (pass && pass.length < 6) { showErr('La contrasena debe tener al menos 6 caracteres.'); return; }
+        if (pass && pass !== pass2) { showErr('Las contrasenas no coinciden.'); return; }
+        if (USUARIOS.some(u => u.ci === ci)) { showErr('Ya existe un usuario con esa cedula.'); return; }
+        USUARIOS.push({ ci, nombres, apellidos, correo, rol, carrera: rol === 'coordinador' ? carrera : '', permanente: false });
+      } else {
+        const u = USUARIOS.find(x => x.ci === editingCi);
+        if (!u) return;
+        u.nombres = nombres;
+        u.apellidos = apellidos;
+        u.correo = correo;
+        if (rol !== 'coordinador') u.carrera = '';
+        else u.carrera = carrera;
+        if (pass) {
+          if (pass.length < 6) { showErr('La contrasena debe tener al menos 6 caracteres.'); return; }
+          if (pass !== pass2) { showErr('Las contrasenas no coinciden.'); return; }
+        }
+      }
+
+      modalMsgText.textContent = 'Vista previa: el usuario se guardara cuando se conecte el backend.';
+      modalMsg.className = 'message show message--info';
+      setTimeout(() => {
+        closeModal();
+        const content = document.getElementById('content');
+        if (content) content.innerHTML = renderUsuarios();
+        bindEvents('usuarios');
+      }, 900);
+    });
+  }
+
+  // Posgrados: búsqueda, filtro, edición de participantes
+  if (route === 'posgrados') {
+    const search = document.getElementById('posSearch');
+    const filtro = document.getElementById('posFiltro');
+    const modal = document.getElementById('partModal');
+    const modalClose = document.getElementById('partModalClose');
+    const modalCancel = document.getElementById('partModalCancel');
+    const modalSave = document.getElementById('partModalSave');
+    const modalNombre = document.getElementById('partModalNombre');
+    const modalMsg = document.getElementById('partModalMsg');
+    const modalMsgText = document.getElementById('partModalMsgText');
+    const partInput = document.getElementById('partInput');
+
+    let editingId = null;
+
+    function openPartModal(id) {
+      const p = PROGRAMAS.find(x => x.id === id);
+      if (!p) return;
+      editingId = id;
+      modalNombre.textContent = p.nombre;
+      partInput.value = p.participantes;
+      modalMsg.className = 'message';
+      modalMsgText.textContent = '';
+      modal.classList.add('show');
+      partInput.focus();
+      partInput.select();
+    }
+
+    function closePartModal() {
+      modal.classList.remove('show');
+      editingId = null;
+    }
+
+    modalClose?.addEventListener('click', closePartModal);
+    modalCancel?.addEventListener('click', closePartModal);
+    modal?.addEventListener('click', (e) => { if (e.target === modal) closePartModal(); });
+
+    search?.addEventListener('input', () => {
+      window.__posQuery = search.value;
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderPosgrados();
+      bindEvents('posgrados');
+    });
+
+    filtro?.addEventListener('change', () => {
+      window.__posFiltro = filtro.value;
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderPosgrados();
+      bindEvents('posgrados');
+    });
+
+    document.querySelectorAll('[data-edit-part]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = parseInt(btn.getAttribute('data-edit-part'), 10);
+        openPartModal(id);
+      });
+    });
+
+    modalSave?.addEventListener('click', () => {
+      const val = parseInt(partInput.value, 10);
+      if (!val || val < 1) {
+        modalMsgText.textContent = 'Ingresa una cantidad válida (mínimo 1).';
+        modalMsg.className = 'message show message--error';
+        return;
+      }
+      const p = PROGRAMAS.find(x => x.id === editingId);
+      if (p) p.participantes = val;
+      modalMsgText.textContent = 'Vista previa: los cambios se guardarán cuando se conecte el backend.';
+      modalMsg.className = 'message show message--info';
+      setTimeout(() => {
+        closePartModal();
+        const content = document.getElementById('content');
+        if (content) content.innerHTML = renderPosgrados();
+        bindEvents('posgrados');
+      }, 700);
+    });
+  }
+
+  // Alertas: búsqueda, filtros, orden, detalle
+  if (route === 'alertas') {
+    const search = document.getElementById('alertaSearch');
+    const orden = document.getElementById('alertaOrden');
+    const modal = document.getElementById('detalleModal');
+    const modalClose = document.getElementById('detalleClose');
+    const modalClose2 = document.getElementById('detalleClose2');
+    const modalTitle = document.getElementById('detalleTitle');
+    const modalBody = document.getElementById('detalleBody');
+
+    const filterBar = document.querySelector('.card.card__pad');
+    if (filterBar && !filterBar.__alertaFilterDelegated) {
+      filterBar.__alertaFilterDelegated = true;
+      filterBar.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-filtro]');
+        if (!btn) return;
+        window.__alertaFiltro = btn.getAttribute('data-filtro');
+        const content = document.getElementById('content');
+        if (content) content.innerHTML = renderAlertas();
+        bindEvents('alertas');
+      });
+    }
+
+    search?.addEventListener('input', () => {
+      window.__alertaQuery = search.value;
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderAlertas();
+      bindEvents('alertas');
+    });
+
+    orden?.addEventListener('change', () => {
+      window.__alertaOrden = orden.value;
+      const content = document.getElementById('content');
+      if (content) content.innerHTML = renderAlertas();
+      bindEvents('alertas');
+    });
+
+    function openDetalle(id) {
+      const p = PROGRAMAS.find(x => x.id === id);
+      if (!p) return;
+      const fin = new Date(p.culminacion + 'T00:00:00');
+      const dias = diasEntre(HOY, fin);
+      const total = diasEntre(new Date(p.inicio + 'T00:00:00'), fin);
+      const transcurrido = Math.max(0, total - dias);
+      const pct = total > 0 ? Math.min(100, Math.round((transcurrido / total) * 100)) : 100;
+      modalTitle.textContent = p.nombre;
+      modalBody.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+          <div style="padding:12px 14px;background:#F6F6F3;border-radius:10px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Coordinador</div>
+            <div style="font-size:14px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">${p.coordinador || '—'}</div>
+          </div>
+          <div style="padding:12px 14px;background:#F6F6F3;border-radius:10px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Participantes</div>
+            <div style="font-size:14px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">${p.participantes}</div>
+          </div>
+          <div style="padding:12px 14px;background:#F6F6F3;border-radius:10px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Fecha de inicio</div>
+            <div style="font-size:14px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">${fmtFecha(p.inicio)}</div>
+          </div>
+          <div style="padding:12px 14px;background:#F6F6F3;border-radius:10px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Duración</div>
+            <div style="font-size:14px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">${p.duracion}</div>
+          </div>
+          <div style="padding:12px 14px;background:var(--usgp-red-soft);border-radius:10px;border:1px solid #F3C9CF;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E1526;">Culminación</div>
+            <div style="font-size:14px;font-weight:700;color:var(--usgp-red);margin-top:2px;">${fmtFecha(p.culminacion)}</div>
+          </div>
+          <div style="padding:12px 14px;background:var(--usgp-red-soft);border-radius:10px;border:1px solid #F3C9CF;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8E1526;">Días restantes</div>
+            <div style="font-size:14px;font-weight:700;color:var(--usgp-red);margin-top:2px;">${dias} día${dias === 1 ? '' : 's'}</div>
+          </div>
+        </div>
+        <div style="height:6px;border-radius:999px;background:#F0F0EC;overflow:hidden;">
+          <span style="display:block;height:100%;width:${pct}%;border-radius:999px;background:linear-gradient(90deg,var(--usgp-red),#D94A5F);"></span>
+        </div>
+        <p style="margin:8px 0 0;font-size:11.5px;color:var(--usgp-soft);text-align:right;">${pct}% del programa transcurrido.</p>
+      `;
+      modal.classList.add('show');
+    }
+
+    function closeDetalle() { modal.classList.remove('show'); }
+
+    modalClose?.addEventListener('click', closeDetalle);
+    modalClose2?.addEventListener('click', closeDetalle);
+    modal?.addEventListener('click', (e) => { if (e.target === modal) closeDetalle(); });
+
+    const alertsGrid = document.querySelector('.alerts-grid');
+    if (alertsGrid && !alertsGrid.__alertaDetalleDelegated) {
+      alertsGrid.__detalleDelegated = true;
+      alertsGrid.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-detalle]');
+        if (!btn) return;
+        const id = parseInt(btn.getAttribute('data-detalle'), 10);
+        openDetalle(id);
+      });
+    }
+  }
+}
