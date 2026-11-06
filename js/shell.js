@@ -293,7 +293,7 @@ function renderShell(activeRoute) {
         <img class="topbar__seal" src="assets/img/logo-emprendimiento.jpg" alt="USGP">
         <div class="topbar__name">
           <strong>RENSeG</strong>
-          <span>Registro y Seguimiento de Posgrados</span>
+          <span>Red Nacional de Seguimiento a Graduados</span>
         </div>
       </div>
       <div class="topbar__right">${roleSwitcher}
