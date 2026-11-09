@@ -358,7 +358,7 @@ function renderShell(activeRoute) {
         <img class="topbar__seal" src="assets/img/logo-emprendimiento.jpg" alt="USGP">
         <div class="topbar__name">
           <strong>RENSeG</strong>
-          <span>Red Nacional de Seguimiento a Graduados</span>
+          <span>Departamento de Seguimiento a Graduados de la Universidad San Gregorio de Portoviejo</span>
         </div>
       </div>
       <div class="topbar__right">${roleSwitcher}

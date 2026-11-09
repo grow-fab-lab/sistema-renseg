@@ -90,12 +90,12 @@
     .card__logos {
       display: flex;
       align-items: center;
-      justify-content: space-between;
+      justify-content: center;
       gap: 16px;
     }
 
     .card__seal {
-      height: 60px;
+      height: 90px;
       width: auto;
       flex: 0 0 auto;
       mix-blend-mode: multiply;
@@ -452,7 +452,7 @@
       .stage { padding: 18px 14px; }
       .card { padding: 20px 20px 16px; border-radius: 14px; }
       .card__logos { gap: 12px; }
-      .card__seal { height: 44px; }
+      .card__seal { height: 66px; }
       .card__brand { width: 106px; }
       .card__title { font-size: 22px; }
       .control { height: 46px; }
@@ -463,7 +463,7 @@
 
     @media (max-width: 375px) {
       .card__logos { gap: 10px; }
-      .card__seal { height: 38px; }
+      .card__seal { height: 57px; }
       .card__brand { width: 94px; }
       .card__tagline { font-size: 9px; letter-spacing: 0.12em; }
     }
@@ -475,7 +475,7 @@
 
     @media (max-height: 720px) {
       .card { padding: 20px 30px 16px; }
-      .card__seal { height: 50px; }
+      .card__seal { height: 75px; }
       .card__brand { width: 120px; }
       .card__rule { margin: 12px 0; }
       .card__title { font-size: 22px; }
@@ -486,7 +486,7 @@
     @media (max-height: 680px) {
       .stage { padding: 10px 12px; }
       .card { padding: 16px 26px 14px; }
-      .card__seal { height: 44px; }
+      .card__seal { height: 66px; }
       .card__brand { width: 108px; }
       .card__tagline { margin-top: 4px; font-size: 9.5px; }
       .card__rule { margin: 10px 0; }
@@ -504,7 +504,7 @@
 
     @media (min-height: 840px) and (min-width: 481px) {
       .card { padding: 30px 36px 24px; }
-      .card__seal { height: 64px; }
+      .card__seal { height: 96px; }
       .card__brand { width: 136px; }
       .card__tagline { margin-top: 12px; }
       .card__rule { margin: 18px 0; }
@@ -537,10 +537,9 @@
 
         <div class="card__logos">
           <img class="card__seal" src="assets/img/logo-emprendimiento.jpg" alt="Departamento de Emprendimiento · Universidad San Gregorio de Portoviejo">
-          <img class="card__brand" src="assets/img/logo-renseg.jpg" alt="RENSeG">
         </div>
 
-        <p class="card__tagline">Red Nacional de Seguimiento a Graduados</p>
+        <p class="card__tagline">Departamento de Seguimiento a Graduados de la Universidad San Gregorio de Portoviejo</p>
 
         <div class="card__rule" aria-hidden="true"></div>
 
@@ -701,8 +700,8 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=16"></script>
-  <script src="js/auth.js?v=16"></script>
+  <script src="js/config.js?v=17"></script>
+  <script src="js/auth.js?v=17"></script>
   <script>
     (function () {
       window.irAlInicio = function (user) {
