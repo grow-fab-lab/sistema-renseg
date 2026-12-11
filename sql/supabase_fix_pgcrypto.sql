@@ -1,5 +1,5 @@
 -- ============================================================
--- RENSeG — Corrección definitiva de pgcrypto
+-- Control Alumni — Corrección definitiva de pgcrypto
 -- Error: function crypt(text, text) does not exist
 -- Ejecutar UNA vez en el SQL Editor de Supabase.
 -- ============================================================

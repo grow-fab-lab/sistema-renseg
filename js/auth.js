@@ -1,16 +1,16 @@
 /* ============================================================
-   RENSeG — Sesión y autenticación (cédula + contraseña)
+   Control Alumni — Sesión y autenticación (cédula + contraseña)
    ------------------------------------------------------------
    La validación de la contraseña ocurre en la base de datos.
    El navegador nunca calcula ni guarda el hash.
    ============================================================ */
 
 (function () {
-  const cfg = window.RENSEG_CONFIG || {};
+  const cfg = window.CONTROL_ALUMNI_CONFIG || {};
   const lib = window.supabase || {};
 
   if (typeof lib.createClient !== 'function') {
-    console.error('[RENSeG] No se cargó supabase-js desde el CDN.');
+    console.error('[Control Alumni] No se cargó supabase-js desde el CDN.');
   }
 
   const db = typeof lib.createClient === 'function'
@@ -93,7 +93,7 @@
 
     clear() {
       localStorage.removeItem(cfg.SESSION_KEY);
-      localStorage.removeItem('renseg_role');
+      localStorage.removeItem('control_alumni_role');
     },
 
     nombreCompleto(user) {

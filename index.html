@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="RENSeG - Red Nacional de Seguimiento a Graduados de la Universidad San Gregorio de Portoviejo.">
-  <title>RENSeG · Iniciar sesión</title>
+  <meta name="description" content="Sistema Control Alumni - USGP - Red Nacional de Seguimiento a Graduados de la Universidad San Gregorio de Portoviejo.">
+  <title>Sistema Control Alumni - USGP · Iniciar sesión</title>
   <link rel="icon" href="data:,">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -86,7 +86,7 @@
       to   { opacity: 1; transform: translateY(0); }
     }
 
-    /* Logos: institucional a la izquierda, RENSeG a la derecha */
+    /* Logos: institucional a la izquierda, Control Alumni a la derecha */
     .card__logos {
       display: flex;
       align-items: center;
@@ -544,7 +544,7 @@
         <div class="card__rule" aria-hidden="true"></div>
 
         <h1 class="card__title" id="loginTitle">Iniciar sesión</h1>
-        <p class="card__hint">Ingresa con tu cédula de identidad y la contraseña asignada por RENSeG.</p>
+        <p class="card__hint">Ingresa con tu cédula de identidad y la contraseña asignada por el Sistema Control Alumni - USGP.</p>
 
         <form class="form" id="loginForm" novalidate>
           <!-- Cédula -->
@@ -684,7 +684,7 @@
         </form>
 
         <p class="support">
-          Si olvidaste tu contraseña, solicita el restablecimiento al Administrador RENSeG.
+          Si olvidaste tu contraseña, solicita el restablecimiento al Administrador del sistema.
         </p>
 
         <div class="credit">
@@ -695,13 +695,13 @@
     </main>
 
     <footer class="page-foot">
-      © 2026 RENSeG · Universidad San Gregorio de Portoviejo
+      © 2026 Sistema Control Alumni - USGP · Universidad San Gregorio de Portoviejo
     </footer>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="js/config.js?v=17"></script>
-  <script src="js/auth.js?v=17"></script>
+  <script src="js/config.js?v=18"></script>
+  <script src="js/auth.js?v=18"></script>
   <script>
     (function () {
       window.irAlInicio = function (user) {
@@ -835,7 +835,7 @@
           submitLabel.textContent = 'Acceso concedido';
           irAlInicio(user);
         } catch (err) {
-          console.error('[RENSeG] login:', err);
+          console.error('[Control Alumni] login:', err);
           setLoginBusy(false);
           const codigo = (err && err.code) ? String(err.code) : '';
           const detalle = (err && err.message) ? String(err.message) : '';

@@ -1,5 +1,5 @@
 -- ============================================================
--- RENSeG — Funciones de autenticación
+-- Control Alumni — Funciones de autenticación
 -- Ejecutar UNA vez en el SQL Editor de Supabase
 -- (Project → SQL Editor → pegar → Run without RLS)
 -- ============================================================

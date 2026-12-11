@@ -1,12 +1,12 @@
 /* ============================================================
-   RENSeG — shell compartido (topbar + sidebar + datos demo)
+   Control Alumni — shell compartido (topbar + sidebar + datos demo)
    ============================================================ */
 
 const ROLES = {
   administrador: { label: 'Administrador (Desarrollador)', menu: ['dashboard', 'posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
-  jefe:          { label: 'Administrador (Jefe RENSeG)',   menu: ['posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
+  jefe:          { label: 'Administrador (Jefe Control Alumni)',   menu: ['posgrados', 'registrar', 'alertas', 'usuarios', 'perfil'] },
   coordinador:   { label: 'Coordinador de posgrado',       menu: ['posgrados', 'registrar', 'perfil'] },
-  asistente:     { label: 'Asistente RENSeG',              menu: ['alertas', 'perfil'] },
+  asistente:     { label: 'Asistente Control Alumni',              menu: ['alertas', 'perfil'] },
 };
 
 const MENU = {
@@ -45,11 +45,11 @@ const PROGRAMAS = [
 ];
 
 const SESSION = (function () {
-  try { return JSON.parse(localStorage.getItem('renseg_session')); } catch (e) { return null; }
+  try { return JSON.parse(localStorage.getItem('control_alumni_session')); } catch (e) { return null; }
 })();
 
 const state = {
-  role: (SESSION && SESSION.rol) || localStorage.getItem('renseg_role') || 'administrador',
+  role: (SESSION && SESSION.rol) || localStorage.getItem('control_alumni_role') || 'administrador',
   user: SESSION
     ? { nombre: ((SESSION.nombres || '') + ' ' + (SESSION.apellidos || '')).trim(), ci: String(SESSION.ci || '').trim() }
     : { nombre: 'Rafael Salazar', ci: '1312345678' },
@@ -123,7 +123,7 @@ async function cargarDatosUsuarios() {
       permanente: u.rol === 'administrador',
     }));
   } else {
-    console.error('[RENSeG] usuarios:', resU.error);
+    console.error('[Control Alumni] usuarios:', resU.error);
     USUARIOS_ESTADO = 'error';
     USUARIOS_ERROR = traducirError(resU.error);
   }
@@ -131,7 +131,7 @@ async function cargarDatosUsuarios() {
   if (!resC.error) {
     CARRERAS = (resC.data || []).map(c => c.nombre);
   } else {
-    console.error('[RENSeG] carreras:', resC.error);
+    console.error('[Control Alumni] carreras:', resC.error);
     if (!USUARIOS_ERROR) {
       USUARIOS_ESTADO = 'error';
       USUARIOS_ERROR = traducirError(resC.error);
@@ -152,12 +152,12 @@ function esAdministradorDesarrollador() {
   return state.role === 'administrador';
 }
 
-/* Administrador (Desarrollador) y Administrador (Jefe RENSeG): editar posgrado completo. */
+/* Administrador (Desarrollador) y Administrador (Jefe Control Alumni): editar posgrado completo. */
 function puedeEditarPosgradoCompleto() {
   return state.role === 'administrador' || state.role === 'jefe';
 }
 
-/* Desarrollador, Jefe RENSeG y Coordinador pueden registrar posgrados. */
+/* Desarrollador, Jefe Control Alumni y Coordinador pueden registrar posgrados. */
 function puedeRegistrarPosgrado() {
   return state.role === 'administrador' || state.role === 'jefe' || state.role === 'coordinador';
 }
@@ -167,7 +167,7 @@ function puedeEliminarPosgrados() {
   return esAdministradorDesarrollador();
 }
 
-/* Desarrollador y Jefe RENSeG pueden registrar y editar usuarios. */
+/* Desarrollador y Jefe Control Alumni pueden registrar y editar usuarios. */
 function puedeGestionarUsuarios() {
   return state.role === 'administrador' || state.role === 'jefe';
 }
@@ -207,7 +207,7 @@ async function cargarDatosPosgrados() {
   ]);
 
   if (resP.error) {
-    console.error('[RENSeG] posgrados:', resP.error);
+    console.error('[Control Alumni] posgrados:', resP.error);
     POSGRADOS_ESTADO = 'error';
     POSGRADOS_ERROR = traducirError(resP.error);
     return;
@@ -282,14 +282,14 @@ function alertasActivas() {
 
 function setRole(r) {
   state.role = r;
-  localStorage.setItem('renseg_role', r);
+  localStorage.setItem('control_alumni_role', r);
   const home = HOME[r] || 'dashboard';
   window.location.href = ROUTE_FILE[home];
 }
 
 function logout() {
-  localStorage.removeItem('renseg_role');
-  localStorage.removeItem('renseg_session');
+  localStorage.removeItem('control_alumni_role');
+  localStorage.removeItem('control_alumni_session');
   window.location.href = 'index.html';
 }
 
@@ -299,10 +299,10 @@ let _inactivityTimer = null;
 let _lastActivity = Date.now();
 
 function _logoutPorInactividad() {
-  if (localStorage.getItem('renseg_session')) {
+  if (localStorage.getItem('control_alumni_session')) {
     try { if (_inactivityTimer) { clearTimeout(_inactivityTimer); _inactivityTimer = null; } } catch (e) {}
-    localStorage.removeItem('renseg_role');
-    localStorage.removeItem('renseg_session');
+    localStorage.removeItem('control_alumni_role');
+    localStorage.removeItem('control_alumni_session');
     window.location.href = 'index.html';
   }
 }
@@ -314,7 +314,7 @@ function resetInactivityTimer() {
 }
 
 function initInactivityWatcher() {
-  if (!localStorage.getItem('renseg_session')) return;
+  if (!localStorage.getItem('control_alumni_session')) return;
   const events = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click', 'wheel'];
   let throttled = false;
   events.forEach(ev => {
@@ -357,7 +357,7 @@ function renderShell(activeRoute) {
         <button class="hamburger" id="hamburger" aria-label="Abrir menú"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"></path></svg></button>
         <img class="topbar__seal" src="assets/img/logo-emprendimiento.jpg" alt="USGP">
         <div class="topbar__name">
-          <strong>RENSeG</strong>
+          <strong>Control Alumni</strong>
           <span>Departamento de Seguimiento a Graduados de la Universidad San Gregorio de Portoviejo</span>
         </div>
       </div>
@@ -407,7 +407,7 @@ function renderShell(activeRoute) {
 
 /* ---------- init de página ---------- */
 async function initPage(route) {
-  if (!ROLES[state.role]) { state.role = 'administrador'; localStorage.setItem('renseg_role', state.role); }
+  if (!ROLES[state.role]) { state.role = 'administrador'; localStorage.setItem('control_alumni_role', state.role); }
 
   // gating por rol
   if (!ROLES[state.role].menu.includes(route)) {
@@ -530,7 +530,7 @@ function renderDashboard() {
     <div class="page-head">
       <div>
         <h1 class="page-head__title">Hola, ${state.user.nombre.split(' ')[0]}</h1>
-        <p class="page-head__sub">Resumen general del sistema RENSeG · ${ROLES[state.role].label}.</p>
+        <p class="page-head__sub">Resumen general del sistema Sistema Control Alumni - USGP · ${ROLES[state.role].label}.</p>
       </div>
       <div class="page-head__actions">
         ${puedeRegistrarPosgrado() ? `<a class="btn" href="registrar.html">${icon('plus')} Registrar posgrado</a>` : ''}
@@ -611,7 +611,7 @@ function renderAlertasCargando() {
   return `
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Alertas RENSeG</h1>
+        <h1 class="page-head__title">Alertas</h1>
         <p class="page-head__sub">Cargando alertas desde Supabase…</p>
       </div>
     </div>
@@ -688,7 +688,7 @@ function renderAlertas() {
   return `
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Alertas RENSeG</h1>
+        <h1 class="page-head__title">Alertas</h1>
         <p class="page-head__sub">Programas de posgrado próximos a culminar.</p>
       </div>
       <div class="page-head__actions">
@@ -1056,7 +1056,7 @@ function renderUsuariosCargando() {
   return `
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Usuarios RENSeG</h1>
+        <h1 class="page-head__title">Usuarios</h1>
         <p class="page-head__sub">Cargando cuentas desde Supabase…</p>
       </div>
     </div>
@@ -1070,7 +1070,7 @@ function renderUsuarios() {
     return `
       <div class="page-head">
         <div>
-          <h1 class="page-head__title">Usuarios RENSeG</h1>
+          <h1 class="page-head__title">Usuarios</h1>
           <p class="page-head__sub">No se pudieron cargar las cuentas.</p>
         </div>
       </div>
@@ -1111,12 +1111,12 @@ function renderUsuarios() {
   return `
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">Usuarios RENSeG</h1>
+        <h1 class="page-head__title">Usuarios</h1>
         <p class="page-head__sub">Administración de cuentas de coordinadores y asistentes.</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
           <span class="topbar__role">Administrador (Desarrollador): ${contarRol('administrador')}/1</span>
-          <span class="topbar__role">Administrador (Jefe RENSeG): ${contarRol('jefe')}/1</span>
-          <span class="topbar__role">Asistentes RENSeG: ${contarRol('asistente')}/3</span>
+          <span class="topbar__role">Administrador (Jefe Control Alumni): ${contarRol('jefe')}/1</span>
+          <span class="topbar__role">Asistentes Control Alumni: ${contarRol('asistente')}/3</span>
           <span class="topbar__role">Coordinadores: ${contarRol('coordinador')}</span>
         </div>
       </div>
@@ -1196,11 +1196,11 @@ function renderUsuarios() {
               <label for="uRol">Rol</label>
               <select id="uRol" required>
                 <option value="">Selecciona…</option>
-                <option value="jefe">Administrador (Jefe RENSeG)</option>
-                <option value="asistente">Asistente RENSeG</option>
+                <option value="jefe">Administrador (Jefe Control Alumni)</option>
+                <option value="asistente">Asistente Control Alumni</option>
                 <option value="coordinador">Coordinador de posgrado</option>
               </select>
-              <p class="hint">El perfil Administrador (Desarrollador) es único y está protegido. Aquí puedes crear el perfil Jefe RENSeG, asistentes y coordinadores (límites: 1 jefe, 3 asistentes).</p>
+              <p class="hint">El perfil Administrador (Desarrollador) es único y está protegido. Aquí puedes crear el perfil Jefe Control Alumni, asistentes y coordinadores (límites: 1 jefe, 3 asistentes).</p>
             </div>
             <div class="mfield" id="uCarreraWrap" style="display:none;">
               <label for="uCarrera">Carrera de posgrado</label>
@@ -1265,7 +1265,7 @@ function renderPerfil() {
         </div>
         <div>
           <div style="font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--usgp-soft);">Acceso</div>
-          <div style="font-size:13px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">RENSeG · USGP</div>
+          <div style="font-size:13px;font-weight:600;color:var(--usgp-ink);margin-top:2px;">Sistema Control Alumni - USGP · USGP</div>
         </div>
       </div>
       <div style="height:1px;background:var(--usgp-line);margin:0 0 16px;"></div>
@@ -1409,7 +1409,7 @@ function bindEvents(route) {
 
         setTimeout(() => { window.location.href = 'posgrados.html'; }, 900);
       } catch (err) {
-        console.error('[RENSeG] registrar posgrado:', err);
+        console.error('[Control Alumni] registrar posgrado:', err);
         showMsg(traducirError(err), 'error');
       } finally {
         btn.disabled = false;
@@ -1505,7 +1505,7 @@ function bindEvents(route) {
       const pass = document.getElementById('uPass');
 
       /* Reconstruir opciones de rol respetando límites */
-      const etiquetasRol = { jefe: 'Administrador (Jefe RENSeG)', asistente: 'Asistente RENSeG', coordinador: 'Coordinador de posgrado' };
+      const etiquetasRol = { jefe: 'Administrador (Jefe Control Alumni)', asistente: 'Asistente Control Alumni', coordinador: 'Coordinador de posgrado' };
       rol.innerHTML = '<option value="">Selecciona…</option>' +
         ['jefe', 'asistente', 'coordinador'].map(r => {
           const lleno = rolLleno(r) && !(mode === 'edit' && user && user.rol === r);
@@ -1720,7 +1720,7 @@ function bindEvents(route) {
         closeModal();
         refrescarLista();
       } catch (err) {
-        console.error('[RENSeG] guardar usuario:', err);
+        console.error('[Control Alumni] guardar usuario:', err);
         showErr(traducirError(err));
       } finally {
         modalSave.disabled = false;

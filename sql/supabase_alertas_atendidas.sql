@@ -1,4 +1,4 @@
--- RENSeG — Marcar alertas de posgrados como "atendidas"
+-- Control Alumni — Marcar alertas de posgrados como "atendidas"
 -- Ejecuta este script UNA VEZ en el SQL Editor de Supabase.
 -- Agrega las columnas necesarias para guardar quién atendió la alerta y cuándo.
 

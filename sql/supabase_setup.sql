@@ -1,5 +1,5 @@
 -- ============================================================
--- RENSeG — Sistema de Registro y Seguimiento de Posgrados USGP
+-- Control Alumni — Sistema de Registro y Seguimiento de Posgrados USGP
 -- Script inicial para Supabase (pegar y ejecutar en el SQL Editor)
 -- ============================================================
 -- Decisiones:

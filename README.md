@@ -1,4 +1,4 @@
-# RENSeG — Sistema de Registro y Seguimiento de Posgrados
+# Control Alumni — Sistema de Registro y Seguimiento de Posgrados
 
 Sistema web de la **Universidad San Gregorio de Portoviejo (USGP)** para registrar y dar
 seguimiento a los programas de posgrado, controlando su duración, participaciones y
@@ -15,7 +15,7 @@ alertas de culminación.
 | Alertas de culminación | `alertas.html` | ✅ Funcional (datos de prueba) |
 | Posgrados registrados | `posgrados.html` | ✅ Funcional (datos de prueba) |
 | Registrar posgrado | `registrar.html` | ✅ Funcional (datos de prueba) |
-| Usuarios RENSeG | `usuarios.html` | ✅ Funcional (datos de prueba) |
+| Usuarios | `usuarios.html` | ✅ Funcional (datos de prueba) |
 | Mi perfil | `perfil.html` | ✅ Funcional (datos de prueba) |
 | Acceso denegado | `denegado.html` | ✅ Funcional |
 
@@ -27,7 +27,7 @@ alertas de culminación.
 ## Estructura del proyecto
 
 ```
-Sistema Renseg/
+Sistema Control Alumni/
 ├── index.html                  # Login (cédula + contraseña)
 ├── dashboard.html              # Pantalla principal
 ├── alertas.html                # Alertas de culminación
@@ -45,10 +45,10 @@ Sistema Renseg/
 ├── assets/
 │   ├── img/
 │   │   ├── logo-emprendimiento.jpg
-│   │   ├── logo-renseg.jpg
+│   │   ├── logo-control-alumni.jpg
 │   │   └── logo-grow.jpg
 │   └── docs/
-│       └── Analisis-Funcional-RENSeG.docx
+│       └── Analisis-Funcional-Control-Alumni.docx
 ├── sql/
 │   ├── supabase_setup.sql      # Tablas, vista, funciones y datos iniciales
 │   └── supabase_login.sql      # Funciones login_usuario y cambiar_clave
@@ -67,7 +67,7 @@ Abrir `index.html` directamente en el navegador funciona, pero se recomienda un
 servidor local para evitar restricciones del navegador:
 
 ```powershell
-cd "C:\Users\Ing. Rafael Salazar\Documents\.onpenCode\Sistema Renseg"
+cd "C:\Users\Ing. Rafael Salazar\Documents\.onpenCode\Sistema Control Alumni"
 python -m http.server 8080 --bind 127.0.0.1
 ```
 
